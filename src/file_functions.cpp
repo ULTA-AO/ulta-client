@@ -43,6 +43,16 @@ QString get_base_path()
   return base_path;
 }
 
+QString get_logs_path()
+{
+#if defined(__APPLE__)
+  // Next to the .app, so an update does not touch it
+  return QDir::cleanPath(QCoreApplication::applicationDirPath() + "/../../..") + "/logs/";
+#else
+  return QCoreApplication::applicationDirPath() + "/logs/";
+#endif
+}
+
 QString get_ulta_builtin_path()
 {
   // Next to the executable (next to the .app on macOS), in "ulta/base/".

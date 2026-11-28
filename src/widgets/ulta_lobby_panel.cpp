@@ -100,9 +100,10 @@ UltaLobbyPanel::UltaLobbyPanel(const QString &p_server_name, QWidget *parent)
   m_check->hide();
   m_refresh = new QPushButton(tr("Refresh"), this);
   m_options = new QPushButton(tr("Options"), this);
+  m_demos = new QPushButton(tr("Demos"), this);
   m_about = new QPushButton(tr("About"), this);
   m_quit = new QPushButton(tr("Quit"), this);
-  for (QPushButton *b : {m_check, m_refresh, m_options, m_about, m_quit}) {
+  for (QPushButton *b : {m_check, m_refresh, m_demos, m_options, m_about, m_quit}) {
     b->setObjectName("ulta_small");
     b->setCursor(Qt::PointingHandCursor);
     b->setFlat(true);
@@ -111,6 +112,7 @@ UltaLobbyPanel::UltaLobbyPanel(const QString &p_server_name, QWidget *parent)
           &UltaLobbyPanel::checkUpdatesClicked);
   connect(m_refresh, &QPushButton::clicked, this,
           &UltaLobbyPanel::refreshClicked);
+  connect(m_demos, &QPushButton::clicked, this, &UltaLobbyPanel::demosClicked);
   connect(m_options, &QPushButton::clicked, this,
           &UltaLobbyPanel::optionsClicked);
   connect(m_about, &QPushButton::clicked, this, &UltaLobbyPanel::aboutClicked);
@@ -338,13 +340,33 @@ void UltaLobbyPanel::layoutChildren()
   }
 
   const int by = h - 34;
-  m_version->setGeometry(14, by, w / 3, 20);
-  // Footer buttons, right to left (Updates only when in use)
+  const QList<QPushButton *> l_buttons{m_quit, m_about, m_options, m_demos, m_refresh, m_check};
+  // Footer buttons, right to left (Updates only when in use); padding shrinks
+  // on a narrow window so they always fit
+  int pad = 28;
+  int minw = 64;
+  auto total_width = [&] {
+    int t = 0;
+    for (QPushButton *b : l_buttons) {
+      if (b == m_check && !m_updates_enabled)
+        continue;
+      t += qMax(minw, b->fontMetrics().horizontalAdvance(b->text()) + pad);
+    }
+    return t;
+  };
+  while (total_width() > w - 28 && pad > 10) {
+    pad -= 2;
+    minw = qMax(40, minw - 2);
+  }
+  // The version text moves above the buttons when both do not fit on one line
+  const int vw = m_version->fontMetrics().horizontalAdvance(m_version->text()) + 12;
+  const bool l_stack = total_width() + vw + 28 > w;
+  m_version->setGeometry(14, l_stack ? by - 22 : by, qMax(vw, w / 3), 20);
   int right = w - 14;
-  for (QPushButton *b : {m_quit, m_about, m_options, m_refresh, m_check}) {
+  for (QPushButton *b : l_buttons) {
     if (b == m_check && !m_updates_enabled)
       continue;
-    const int sw = qMax(64, b->fontMetrics().horizontalAdvance(b->text()) + 28);
+    const int sw = qMax(minw, b->fontMetrics().horizontalAdvance(b->text()) + pad);
     right -= sw;
     b->setGeometry(right, by - 2, sw, 24);
   }

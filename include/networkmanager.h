@@ -45,6 +45,8 @@ private:
   unsigned int s_decryptor = 5;
 
 public:
+  // True while the connection is a local demo playback
+  bool demo_connection = false;
   explicit NetworkManager(AOApplication *parent);
   ~NetworkManager() = default;
 

@@ -136,6 +136,8 @@ QString AOApplication::get_version_string()
 
 void AOApplication::server_disconnected()
 {
+  // Stop recording, later lobby traffic does not belong in the demo
+  log_filename.clear();
   if (courtroom_constructed) {
     call_notice(tr("Disconnected from server."));
     construct_lobby();

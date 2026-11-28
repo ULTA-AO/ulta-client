@@ -120,6 +120,7 @@ private slots:
   void on_edit_favorite_released();
   void on_remove_from_fav_released();
   void on_about_clicked();
+  void on_demos_clicked();
   void on_server_list_clicked(QTreeWidgetItem *p_item, int column);
   void on_list_doubleclicked(QTreeWidgetItem *p_item, int column);
   void on_favorite_tree_clicked(QTreeWidgetItem *p_item, int column);

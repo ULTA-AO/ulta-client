@@ -1,3 +1,4 @@
+#include "file_functions.h"
 #include <QDesktopServices>
 #include <QRegularExpression>
 #include <QUrl>
@@ -218,12 +219,20 @@ void Lobby::build_ulta_panel()
   m_ulta_retry_timer->start();
   connect(m_ulta_panel, &UltaLobbyPanel::optionsClicked, this,
           &Lobby::onSettingsRequested);
+  connect(m_ulta_panel, &UltaLobbyPanel::demosClicked, this,
+          &Lobby::on_demos_clicked);
   connect(m_ulta_panel, &UltaLobbyPanel::aboutClicked, this,
           &Lobby::on_about_clicked);
   connect(m_ulta_panel, &UltaLobbyPanel::quitClicked, this,
           [] { QCoreApplication::quit(); });
-  connect(net_manager, &NetworkManager::server_connected, this,
-          [this] { ulta_sync_panel(); });
+  connect(net_manager, &NetworkManager::server_connected, this, [this](bool p_ok) {
+    ulta_sync_panel();
+    // A demo has no Join step, go straight in
+    if (p_ok && net_manager->demo_connection) {
+      ui_server_player_count_lbl->setText(tr("Joining Server..."));
+      net_manager->join_to_server();
+    }
+  });
   ulta_sync_panel();
 }
 
@@ -722,7 +731,7 @@ void Lobby::on_demo_clicked(QTreeWidgetItem *item, int column)
     return;
   }
 
-  QString l_filepath = (QApplication::applicationDirPath() + "/logs/%1/%2")
+  QString l_filepath = (get_logs_path() + "%1/%2")
                            .arg(item->data(0, Qt::DisplayRole).toString(),
                                 item->data(1, Qt::DisplayRole).toString());
   ao_app->demo_server->start_server();
@@ -731,6 +740,47 @@ void Lobby::on_demo_clicked(QTreeWidgetItem *item, int column)
   demo_server.port = ao_app->demo_server->port;
   ao_app->demo_server->set_demo_file(l_filepath);
   net_manager->connect_to_server(demo_server);
+}
+
+void Lobby::on_demos_clicked()
+{
+  // Own list, the stock demo tab is hidden in the locked lobby
+  QDialog l_dialog(this);
+  l_dialog.setWindowTitle(tr("Demos"));
+  QVBoxLayout *l_layout = new QVBoxLayout(&l_dialog);
+  QLabel *l_hint = new QLabel(
+      tr("Recorded sessions from the logs folder. Double-click one to play it. "
+         "Once it loads, send /play or > in OOC to start."),
+      &l_dialog);
+  l_hint->setWordWrap(true);
+  l_layout->addWidget(l_hint);
+  QTreeWidget *l_tree = new QTreeWidget(&l_dialog);
+  l_tree->setColumnCount(2);
+  l_tree->setHeaderLabels({tr("Server"), tr("Demo")});
+  l_tree->setRootIsDecorated(false);
+  QMultiMap<QString, QString> l_entries = ao_app->load_demo_logs_list();
+  for (const QString &l_key : l_entries.uniqueKeys()) {
+    for (const QString &l_entry : l_entries.values(l_key)) {
+      QTreeWidgetItem *l_item = new QTreeWidgetItem(l_tree);
+      l_item->setData(0, Qt::DisplayRole, l_key);
+      l_item->setData(1, Qt::DisplayRole, l_entry);
+    }
+  }
+  l_tree->sortItems(0, Qt::AscendingOrder);
+  l_tree->resizeColumnToContents(0);
+  l_layout->addWidget(l_tree);
+  if (l_tree->topLevelItemCount() == 0)
+    l_hint->setText(tr("No demos yet. Sessions you play are recorded into the logs folder."));
+  QDialogButtonBox *l_buttons = new QDialogButtonBox(QDialogButtonBox::Close, &l_dialog);
+  connect(l_buttons, &QDialogButtonBox::rejected, &l_dialog, &QDialog::reject);
+  l_layout->addWidget(l_buttons);
+  connect(l_tree, &QTreeWidget::itemDoubleClicked, this,
+          [this, &l_dialog](QTreeWidgetItem *p_item, int) {
+            on_demo_clicked(p_item, 0);
+            l_dialog.accept();
+          });
+  l_dialog.resize(520, 380);
+  l_dialog.exec();
 }
 
 void Lobby::onReloadThemeRequested()

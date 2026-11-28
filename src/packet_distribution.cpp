@@ -1,3 +1,4 @@
+#include "file_functions.h"
 #include "aoapplication.h"
 #include <QRegularExpression>
 #include "ulta_version.h"
@@ -14,7 +15,7 @@ void AOApplication::append_to_demofile(QString packet_string)
 {
     if (Options::getInstance().logToDemoFileEnabled() && !log_filename.isEmpty())
     {
-        QString path = log_filename.left(log_filename.size()).replace(".log", ".demo");
+        QString path = log_filename.left(log_filename.size() - 4) + ".demo";
         if (!demo_timer.isValid())
             demo_timer.start();
         else
@@ -150,7 +151,7 @@ void AOApplication::server_packet_received(AOPacket *p_packet)
       send_server_packet(new AOPacket(
           "ULTA", {QString::number(ULTA_PROTOCOL_VERSION), ulta_client_version()}));
     }
-    else if (UltaLock::enabled) {
+    else if (UltaLock::enabled && !net_manager->demo_connection) {
       // Locked build: refuse a server without ULTA extensions
       net_manager->disconnect_from_server();
       if (lobby_constructed)
@@ -236,10 +237,13 @@ void AOApplication::server_packet_received(AOPacket *p_packet)
 
     // Remove any characters not accepted in folder names for the server_name
     // here
-    if (Options::getInstance().logToDemoFileEnabled() && server_name != "Demo playback") {
-      this->log_filename = QDateTime::currentDateTime().toUTC().toString(
-          "'logs/" + server_name.remove(QRegularExpression("[\\\\/:*?\"<>|\']")) +
-          "/'yyyy-MM-dd hh-mm-ss t'.log'");
+    if (Options::getInstance().logToDemoFileEnabled() && server_name != "Demo playback" &&
+        !net_manager->demo_connection) {
+      const QString l_folder =
+          server_name.remove(QRegularExpression("[\\\\/:*?\"<>|\']"));
+      this->log_filename =
+          get_logs_path() + l_folder + "/" +
+          QDateTime::currentDateTime().toUTC().toString("yyyy-MM-dd hh-mm-ss t") + ".log";
       this->write_to_file("Joined server " + server_name + " hosted on address " +
                               server_address + " on " +
                               QDateTime::currentDateTime().toUTC().toString(),
@@ -372,7 +376,11 @@ void AOApplication::server_packet_received(AOPacket *p_packet)
     courtroom_loaded = true;
 
     // One quiet notice if the server has no ULTA extensions, the ULTA widgets stay hidden
-    if (!ulta_supported) {
+    if (net_manager->demo_connection) {
+      // Demo playback: take the spectator slot so the prompt to start shows at once
+      QMetaObject::invokeMethod(w_courtroom, "on_spectator_clicked", Qt::QueuedConnection);
+    }
+    else if (!ulta_supported) {
       w_courtroom->append_server_chatmessage(
           "ULTA AO2",
           "This server doesn't support ULTA extensions. Extra features are disabled.",

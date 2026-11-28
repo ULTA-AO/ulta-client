@@ -43,6 +43,7 @@ signals:
   void updateClicked();
   void checkUpdatesClicked();
   void optionsClicked();
+  void demosClicked();
   void aboutClicked();
   void quitClicked();
   void noticeActionClicked(int p_kind);
@@ -61,6 +62,7 @@ private:
   QPushButton *m_check;
   QPushButton *m_refresh;
   QPushButton *m_options;
+  QPushButton *m_demos;
   QPushButton *m_about;
   QPushButton *m_quit;
   QRect m_title_rect;

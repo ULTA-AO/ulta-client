@@ -138,7 +138,9 @@ void NetworkManager::request_document(MSDocumentType document_type,
 
 void NetworkManager::connect_to_server(server_type p_server)
 {
-  if (UltaLock::enabled) {
+  demo_connection = ao_app->demo_server && p_server.ip == "127.0.0.1" &&
+                    p_server.port == ao_app->demo_server->port;
+  if (UltaLock::enabled && !demo_connection) {
     // Connect guard: only the baked-in server, over TCP.
     if (p_server.socket_type != TCP || !UltaLock::allows(p_server.ip, p_server.port)) {
       qWarning() << "ULTA locked build: refusing connection to" << p_server.ip

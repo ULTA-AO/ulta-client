@@ -12,5 +12,7 @@ bool exists(QString p_path);
 QString get_base_path();
 // Folder with content bundled with the client, searched last
 QString get_ulta_builtin_path();
+// Folder for session logs and demos, with a trailing slash
+QString get_logs_path();
 
 #endif // FILE_FUNCTIONS_H

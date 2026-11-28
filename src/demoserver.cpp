@@ -1,3 +1,4 @@
+#include "file_functions.h"
 #include "demoserver.h"
 #include "lobby.h"
 
@@ -166,7 +167,7 @@ void DemoServer::handle_packet(AOPacket *p_packet)
     else if (header == "CT") {
         if (contents[1].startsWith("/load"))
         {
-          QString path = QFileDialog::getOpenFileName(nullptr, tr("Load Demo"), "logs/", tr("Demo Files (*.demo)"));
+          QString path = QFileDialog::getOpenFileName(nullptr, tr("Load Demo"), get_logs_path(), tr("Demo Files (*.demo)"));
           if (path.isEmpty())
             return;
           load_demo(path);
@@ -309,6 +310,18 @@ void DemoServer::load_demo(QString filename)
     }
     demo_file.flush();
     demo_file.close();
+
+    // Drop waits before the first packet so playback starts at once
+    while (!demo_data.isEmpty() && demo_data.head().startsWith("wait#"))
+      demo_data.dequeue();
+    // Drop waits and handshake packets at the end (a reconnect after the session)
+    while (!demo_data.isEmpty() &&
+           (demo_data.last().startsWith("wait#") || demo_data.last().startsWith("ID#") ||
+            demo_data.last().startsWith("ASS#") || demo_data.last().startsWith("PN#") ||
+            demo_data.last().startsWith("FL#") || demo_data.last().startsWith("decryptor#")))
+      demo_data.removeLast();
+    if (demo_data.isEmpty())
+      return;
 
     // No-shenanigans 2.9.0 demo file with the dreaded demo desync bug detected https://github.com/AttorneyOnline/AO2-Client/pull/496
     // If we don't start with the SC packet this means user-edited weirdo shenanigans. Don't screw around with those.
