@@ -100,7 +100,7 @@ void Options::setTheme(QString value) { config.setValue("theme", value); }
 
 int Options::emoteSharpen() const
 {
-  return qBound(0, config.value("emote_sharpen", 50).toInt(), 100);
+  return qBound(0, config.value("emote_sharpen", 0).toInt(), 100);
 }
 
 void Options::setEmoteSharpen(int value)

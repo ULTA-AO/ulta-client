@@ -9,7 +9,7 @@ static QImage sharpen_image(const QImage &p_image, double p_amount)
   QImage out = src;
   const int w = src.width();
   const int h = src.height();
-  const double k = p_amount * 1.5;
+  const double k = p_amount * 0.8;
   for (int y = 0; y < h; ++y) {
     const QRgb *row[3] = {
         reinterpret_cast<const QRgb *>(src.constScanLine(qMax(0, y - 1))),
