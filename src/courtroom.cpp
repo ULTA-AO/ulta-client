@@ -1690,6 +1690,13 @@ void Courtroom::set_fonts(QString p_char)
     set_font(ui_clock[i], "", "clock_" + QString::number(i), p_char);
 
   set_stylesheets();
+
+  // The logs sit on the theme art, keep them transparent whatever the cascade does
+  for (QWidget *l_log : {static_cast<QWidget *>(ui_ic_chatlog),
+                         static_cast<QWidget *>(ui_debug_log),
+                         static_cast<QWidget *>(ui_server_chatlog)})
+    l_log->setStyleSheet(l_log->styleSheet() +
+                         " QTextEdit, QTextBrowser { background-color: transparent; }");
 }
 
 void Courtroom::set_font(QWidget *widget, QString class_name,

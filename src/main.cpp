@@ -60,12 +60,16 @@ int main(int argc, char *argv[])
   if (l_ui_scale != 100) {
     qputenv("QT_SCALE_FACTOR", QByteArray::number(l_ui_scale / 100.0, 'f', 2));
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+    // Only the chosen factor, not the Windows display scale on top of it,
+    // so 95% is 95% of what 100% looks like
+    qputenv("QT_AUTO_SCREEN_SCALE_FACTOR", "0");
     QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
 #endif
   }
 #ifdef Q_OS_MAC
   // Draw widgets through Metal, the default raster flush is slow on Retina
-  if (qEnvironmentVariableIsEmpty("ULTA_NO_METAL")) {
+  // Fractional scales draw wrongly through Metal, use the raster path then
+  if (qEnvironmentVariableIsEmpty("ULTA_NO_METAL") && l_ui_scale == 100) {
     qputenv("QT_WIDGETS_RHI", "1");
     qputenv("QT_WIDGETS_RHI_BACKEND", "metal");
   }
