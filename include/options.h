@@ -54,6 +54,8 @@ public:
 
   // Returns the blip rate from config.ini (once per X symbols)
   // Window scale in percent (50 to 200), applied at the next start
+  bool crispEmotes() const;
+  void setCrispEmotes(bool value);
   int uiScale() const;
   void setUiScale(int value);
 

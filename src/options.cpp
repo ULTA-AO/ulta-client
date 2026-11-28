@@ -98,6 +98,13 @@ QString Options::theme() const
 
 void Options::setTheme(QString value) { config.setValue("theme", value); }
 
+bool Options::crispEmotes() const
+{
+  return config.value("crisp_emotes", true).toBool();
+}
+
+void Options::setCrispEmotes(bool value) { config.setValue("crisp_emotes", value); }
+
 int Options::uiScale() const
 {
   return qBound(50, config.value("ui_scale", 100).toInt(), 200);

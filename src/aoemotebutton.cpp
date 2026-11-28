@@ -1,5 +1,6 @@
 #include "aoemotebutton.h"
 #include "file_functions.h"
+#include "options.h"
 
 AOEmoteButton::AOEmoteButton(QWidget *p_parent, AOApplication *p_ao_app,
                              int p_x, int p_y, int p_w, int p_h)
@@ -40,9 +41,17 @@ void AOEmoteButton::set_image(QString p_image, QString p_emote_comment)
         "QToolTip { color: #000000; background-color: #ffffff; border: 0px; }");
     // Scale to device pixels so the icon stays sharp on high-DPI screens
     qreal dpr = devicePixelRatioF();
-    QPixmap l_icon = QPixmap(p_image).scaled(this->size() * dpr,
-                                             Qt::IgnoreAspectRatio,
-                                             Qt::SmoothTransformation);
+    QPixmap l_src(p_image);
+    const QSize l_target = this->size() * dpr;
+    // Crisp: enlarge by a whole factor without blending, then shrink smoothly
+    if (Options::getInstance().crispEmotes() && !l_src.isNull() &&
+        l_target.width() > l_src.width()) {
+      const int l_factor = (l_target.width() + l_src.width() - 1) / l_src.width();
+      l_src = l_src.scaled(l_src.size() * l_factor, Qt::IgnoreAspectRatio,
+                           Qt::FastTransformation);
+    }
+    QPixmap l_icon = l_src.scaled(l_target, Qt::IgnoreAspectRatio,
+                                  Qt::SmoothTransformation);
     l_icon.setDevicePixelRatio(dpr);
     this->setIcon(l_icon);
     this->setIconSize(this->size());

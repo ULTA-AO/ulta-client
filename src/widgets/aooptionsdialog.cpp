@@ -357,6 +357,14 @@ void AOOptionsDialog::setupUI()
                            "If the window looks wrong afterwards, start the client with --scale 100."));
     l_form->addRow(tr("UI scale (restart to apply)"), l_scale);
     registerOption<QSpinBox, int>("ui_scale_spinbox", &Options::uiScale, &Options::setUiScale);
+
+    auto *l_crisp = new QCheckBox(tr("Crisp emote icons"), this);
+    l_crisp->setObjectName("ui_crisp_emotes_cb");
+    l_crisp->setToolTip(tr("Keeps pixel art sharp when emote icons are enlarged. "
+                           "Takes effect when the emote list is reloaded (change page or character)."));
+    l_form->addRow(QString(), l_crisp);
+    registerOption<QCheckBox, bool>("ui_crisp_emotes_cb", &Options::crispEmotes,
+                                    &Options::setCrispEmotes);
   }
 
   FROM_UI(QPushButton, theme_folder_button)
