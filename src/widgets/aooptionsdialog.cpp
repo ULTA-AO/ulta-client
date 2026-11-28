@@ -7,6 +7,8 @@
 #include "options.h"
 
 #include <QCheckBox>
+#include <QHBoxLayout>
+#include <QSlider>
 #include <QCollator>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -102,6 +104,17 @@ void AOOptionsDialog::setWidgetData(QSpinBox *widget, const int &value)
 }
 
 template <> int AOOptionsDialog::widgetData(QSpinBox *widget) const
+{
+  return widget->value();
+}
+
+template <>
+void AOOptionsDialog::setWidgetData(QSlider *widget, const int &value)
+{
+  widget->setValue(value);
+}
+
+template <> int AOOptionsDialog::widgetData(QSlider *widget) const
 {
   return widget->value();
 }
@@ -365,6 +378,26 @@ void AOOptionsDialog::setupUI()
     l_form->addRow(QString(), l_crisp);
     registerOption<QCheckBox, bool>("ui_crisp_emotes_cb", &Options::crispEmotes,
                                     &Options::setCrispEmotes);
+
+    // Experimental: sharpens the enlarged emote icons, for scales like 125%
+    auto *l_sharp_row = new QWidget(this);
+    auto *l_sharp_layout = new QHBoxLayout(l_sharp_row);
+    l_sharp_layout->setContentsMargins(0, 0, 0, 0);
+    auto *l_sharp = new QSlider(Qt::Horizontal, l_sharp_row);
+    l_sharp->setObjectName("ui_emote_sharpen_slider");
+    l_sharp->setRange(0, 100);
+    auto *l_sharp_value = new QLabel(QStringLiteral("0%"), l_sharp_row);
+    l_sharp_value->setMinimumWidth(36);
+    connect(l_sharp, &QSlider::valueChanged, l_sharp_value,
+            [l_sharp_value](int v) { l_sharp_value->setText(QString::number(v) + "%"); });
+    l_sharp_layout->addWidget(l_sharp, 1);
+    l_sharp_layout->addWidget(l_sharp_value);
+    l_sharp_row->setToolTip(tr("Experimental. Adds edge contrast to emote icons that are shown larger than "
+                               "their picture, which helps at in-between UI scales such as 125%. "
+                               "Takes effect when the emote list is reloaded (change page or character)."));
+    l_form->addRow(tr("Emote icon sharpening (experimental)"), l_sharp_row);
+    registerOption<QSlider, int>("ui_emote_sharpen_slider", &Options::emoteSharpen,
+                                 &Options::setEmoteSharpen);
   }
 
   FROM_UI(QPushButton, theme_folder_button)

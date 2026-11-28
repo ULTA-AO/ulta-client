@@ -98,6 +98,16 @@ QString Options::theme() const
 
 void Options::setTheme(QString value) { config.setValue("theme", value); }
 
+int Options::emoteSharpen() const
+{
+  return qBound(0, config.value("emote_sharpen", 50).toInt(), 100);
+}
+
+void Options::setEmoteSharpen(int value)
+{
+  config.setValue("emote_sharpen", qBound(0, value, 100));
+}
+
 bool Options::crispEmotes() const
 {
   return config.value("crisp_emotes", true).toBool();

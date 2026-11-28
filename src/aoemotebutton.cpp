@@ -2,6 +2,40 @@
 #include "file_functions.h"
 #include "options.h"
 
+// Unsharp mask: adds the difference to a 3x3 blur back to the image
+static QImage sharpen_image(const QImage &p_image, double p_amount)
+{
+  QImage src = p_image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+  QImage out = src;
+  const int w = src.width();
+  const int h = src.height();
+  const double k = p_amount * 1.5;
+  for (int y = 0; y < h; ++y) {
+    const QRgb *row[3] = {
+        reinterpret_cast<const QRgb *>(src.constScanLine(qMax(0, y - 1))),
+        reinterpret_cast<const QRgb *>(src.constScanLine(y)),
+        reinterpret_cast<const QRgb *>(src.constScanLine(qMin(h - 1, y + 1)))};
+    QRgb *dst = reinterpret_cast<QRgb *>(out.scanLine(y));
+    for (int x = 0; x < w; ++x) {
+      const int xl = qMax(0, x - 1);
+      const int xr = qMin(w - 1, x + 1);
+      const int a = qAlpha(row[1][x]);
+      int c[3];
+      for (int ch = 0; ch < 3; ++ch) {
+        auto get = [ch](QRgb v) { return ch == 0 ? qRed(v) : ch == 1 ? qGreen(v) : qBlue(v); };
+        const int centre = get(row[1][x]);
+        const int sum = get(row[0][xl]) + get(row[0][x]) + get(row[0][xr]) +
+                        get(row[1][xl]) + centre + get(row[1][xr]) +
+                        get(row[2][xl]) + get(row[2][x]) + get(row[2][xr]);
+        const double blurred = sum / 9.0;
+        c[ch] = qBound(0, int(centre + k * (centre - blurred) + 0.5), a);
+      }
+      dst[x] = qRgba(c[0], c[1], c[2], a);
+    }
+  }
+  return out;
+}
+
 AOEmoteButton::AOEmoteButton(QWidget *p_parent, AOApplication *p_ao_app,
                              int p_x, int p_y, int p_w, int p_h)
     : QPushButton(p_parent)
@@ -43,6 +77,7 @@ void AOEmoteButton::set_image(QString p_image, QString p_emote_comment)
     qreal dpr = devicePixelRatioF();
     QPixmap l_src(p_image);
     const QSize l_target = this->size() * dpr;
+    const bool l_enlarged = !l_src.isNull() && l_target.width() > l_src.width();
     // Crisp: enlarge by a whole factor without blending, then shrink smoothly
     if (Options::getInstance().crispEmotes() && !l_src.isNull() &&
         l_target.width() > l_src.width()) {
@@ -52,6 +87,10 @@ void AOEmoteButton::set_image(QString p_image, QString p_emote_comment)
     }
     QPixmap l_icon = l_src.scaled(l_target, Qt::IgnoreAspectRatio,
                                   Qt::SmoothTransformation);
+    const int l_sharpen = Options::getInstance().emoteSharpen();
+    // Only icons that are shown larger than their picture are sharpened
+    if (l_sharpen > 0 && l_enlarged && !l_icon.isNull())
+      l_icon = QPixmap::fromImage(sharpen_image(l_icon.toImage(), l_sharpen / 100.0));
     l_icon.setDevicePixelRatio(dpr);
     this->setIcon(l_icon);
     this->setIconSize(this->size());
