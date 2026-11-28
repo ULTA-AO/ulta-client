@@ -286,11 +286,11 @@ void AOOptionsDialog::themeChanged(int i)
 
   QString l_ressource_name = Options::getInstance().theme() + ".rcc";
   QString l_resource =
-      ao_app->get_asset("themes/" + ui_theme_combobox->currentText() + ".rcc");
+      ao_app->get_real_path(VPath("themes/" + ui_theme_combobox->currentText() + ".rcc"));
   if (l_resource.isEmpty()) {
-    QResource::unregisterResource(
-        ao_app->get_asset("themes/" + l_ressource_name));
-    qDebug() << "Unable to locate ressource file" << l_ressource_name;
+    const QString l_old = ao_app->get_real_path(VPath("themes/" + l_ressource_name));
+    if (!l_old.isEmpty())
+      QResource::unregisterResource(l_old);
     return;
   }
   QResource::registerResource(l_resource);

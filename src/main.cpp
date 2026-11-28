@@ -81,7 +81,11 @@ int main(int argc, char *argv[])
 #endif
 
   AOApplication::addLibraryPath(AOApplication::applicationDirPath() + "/lib");
-  QResource::registerResource(main_app.get_asset("themes/" + Options::getInstance().theme() + ".rcc"));
+  // Optional resource file of a theme, most themes do not have one
+  const QString l_theme_rcc =
+      main_app.get_real_path(VPath("themes/" + Options::getInstance().theme() + ".rcc"));
+  if (!l_theme_rcc.isEmpty())
+    QResource::registerResource(l_theme_rcc);
 
   QFontDatabase fontDatabase;
   QDirIterator it(get_base_path() + "fonts",
