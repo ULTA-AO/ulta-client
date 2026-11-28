@@ -6,6 +6,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QRadialGradient>
+#include <QScrollArea>
 #include <QStyle>
 #include <QVariant>
 #include <QTimer>
@@ -49,6 +50,11 @@ QWidget#ulta_update_card[notice="true"] {
 }
 QWidget#ulta_update_card[notice="true"] QLabel#ulta_update_title { color: #ff9a9a; }
 QWidget#ulta_update_card QLabel { color: #e4e6eb; background: transparent; }
+QScrollArea#ulta_update_scroll, QScrollArea#ulta_update_scroll > QWidget > QWidget { background: transparent; }
+QScrollArea#ulta_update_scroll QScrollBar:vertical { background: transparent; width: 8px; margin: 0; }
+QScrollArea#ulta_update_scroll QScrollBar::handle:vertical { background: rgba(224, 180, 65, 0.55); border-radius: 4px; min-height: 24px; }
+QScrollArea#ulta_update_scroll QScrollBar::add-line:vertical, QScrollArea#ulta_update_scroll QScrollBar::sub-line:vertical { height: 0; }
+QScrollArea#ulta_update_scroll QScrollBar::add-page:vertical, QScrollArea#ulta_update_scroll QScrollBar::sub-page:vertical { background: transparent; }
 QLabel#ulta_update_title { color: #e0b441; font-weight: bold; }
 QWidget#ulta_update_card QPushButton {
   color: #1b1405; border: none; border-radius: 6px; padding: 6px 14px; background: #e0b441;
@@ -123,9 +129,16 @@ UltaLobbyPanel::UltaLobbyPanel(const QString &p_server_name, QWidget *parent)
   m_update_card->setObjectName("ulta_update_card");
   m_update_title = new QLabel(m_update_card);
   m_update_title->setObjectName("ulta_update_title");
-  m_update_notes = new QLabel(m_update_card);
+  // Long notes scroll instead of being cut off
+  m_update_scroll = new QScrollArea(m_update_card);
+  m_update_scroll->setObjectName("ulta_update_scroll");
+  m_update_scroll->setFrameShape(QFrame::NoFrame);
+  m_update_scroll->setWidgetResizable(true);
+  m_update_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  m_update_notes = new QLabel;
   m_update_notes->setWordWrap(true);
   m_update_notes->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+  m_update_scroll->setWidget(m_update_notes);
   m_update_button = new QPushButton(tr("Update now"), m_update_card);
   m_update_button->setCursor(Qt::PointingHandCursor);
   m_update_bar = new QProgressBar(m_update_card);
@@ -334,7 +347,7 @@ void UltaLobbyPanel::layoutChildren()
     m_update_card->setGeometry((w - cw) / 2, h - bottom_h - card_h, cw, card_h - 8);
     m_update_title->setGeometry(14, 8, cw - 28, 20);
     const int bw_btn = qMax(96, m_update_button->sizeHint().width() + 8);
-    m_update_notes->setGeometry(14, 30, cw - 28 - (m_update_button->isHidden() ? 0 : bw_btn + 14), card_h - 8 - 42);
+    m_update_scroll->setGeometry(14, 30, cw - 28 - (m_update_button->isHidden() ? 0 : bw_btn + 14), card_h - 8 - 42);
     m_update_button->setGeometry(cw - 14 - bw_btn, 32, bw_btn, 28);
     m_update_bar->setGeometry(14, card_h - 8 - 14, cw - 28, 6);
   }

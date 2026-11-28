@@ -7,6 +7,7 @@
 #include <QWidget>
 
 class QLabel;
+class QScrollArea;
 class QProgressBar;
 class QPushButton;
 
@@ -75,6 +76,7 @@ private:
   QWidget *m_update_card;
   QLabel *m_update_title;
   QLabel *m_update_notes;
+  QScrollArea *m_update_scroll;
   QPushButton *m_update_button;
   QProgressBar *m_update_bar;
   void layoutChildren();
