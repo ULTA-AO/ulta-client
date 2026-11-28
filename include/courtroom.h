@@ -349,6 +349,7 @@ public:
   // Slow pulse of the playing row (theme key playing_song_pulse = 1).
   QTimer *m_song_pulse = nullptr;
   QTreeWidgetItem *m_playing_item = nullptr; // cleared whenever the list is rebuilt
+  QVector<QTreeWidgetItem *> m_playing_rows; // rows of the playing song, same rule
   QColor m_playing_color;
   double m_pulse_phase = 0;
   void pulse_playing_song();

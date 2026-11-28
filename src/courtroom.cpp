@@ -2183,6 +2183,8 @@ void Courtroom::apply_song_colors(QTreeWidgetItem *item)
         color = QColor(rgb.at(0).toInt(), rgb.at(1).toInt(), rgb.at(2).toInt());
     }
     item->setBackground(0, QBrush(color));
+    if (!m_playing_rows.contains(item))
+      m_playing_rows.append(item);
     m_playing_item = item;
     m_playing_color = color;
     const QString pulse = ao_app->get_design_element("playing_song_pulse", file);
@@ -2213,10 +2215,21 @@ void Courtroom::apply_song_colors(QTreeWidgetItem *item)
 
 void Courtroom::update_playing_song_highlight()
 {
-  QTreeWidgetItemIterator it(ui_music_list);
-  while (*it) {
-    apply_song_colors(*it);
-    ++it;
+  // Only the rows that stop or start playing are touched, a full pass costs
+  // a file lookup per song
+  const QVector<QTreeWidgetItem *> l_old = m_playing_rows;
+  m_playing_rows.clear();
+  for (QTreeWidgetItem *l_item : l_old)
+    apply_song_colors(l_item);
+  if (!m_playing_song.isEmpty()) {
+    QTreeWidgetItemIterator it(ui_music_list);
+    while (*it) {
+      if ((*it)->text(1) == m_playing_song && (*it)->text(0) != m_playing_song) {
+        m_playing_rows.append(*it);
+        apply_song_colors(*it);
+      }
+      ++it;
+    }
   }
   if (!m_playing_item && m_song_pulse)
     m_song_pulse->stop(); // nothing is playing (or it is not in this list)
@@ -2239,6 +2252,7 @@ void Courtroom::pulse_playing_song()
 void Courtroom::list_music()
 {
   m_playing_item = nullptr; // the old rows are about to be deleted
+  m_playing_rows.clear();
   ui_music_list->clear();
   //  ui_music_search->setText("");
 
