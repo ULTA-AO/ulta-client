@@ -290,6 +290,7 @@ void Courtroom::character_loading_finished()
   for (int n = 0; n < char_list.size(); n++) {
     AOCharButton *char_button =
         new AOCharButton(ui_char_buttons, ao_app, 0, 0, char_list.at(n).taken);
+    char_button->set_button_size(button_width, button_height);
     char_button->setContextMenuPolicy(Qt::CustomContextMenu);
     char_button->reset();
     char_button->hide();

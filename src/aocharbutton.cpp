@@ -35,6 +35,14 @@ AOCharButton::AOCharButton(QWidget *parent, AOApplication *p_ao_app, int x_pos,
   ui_selector->hide();
 }
 
+void AOCharButton::set_button_size(int p_width, int p_height)
+{
+  this->resize(p_width, p_height);
+  ui_taken->resize(p_width, p_height);
+  ui_passworded->resize(p_width, p_height);
+  ui_selector->resize(p_width + 2, p_height + 2);
+}
+
 void AOCharButton::reset()
 {
   ui_taken->hide();

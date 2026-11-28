@@ -1518,6 +1518,14 @@ void Courtroom::set_widgets()
 
   set_size_and_pos(ui_char_buttons, "char_buttons");
 
+  {
+    const QPoint l_char_size = ao_app->get_button_spacing("char_button_size", "courtroom_design.ini");
+    button_width = l_char_size.x() > 0 ? l_char_size.x() : 60;
+    button_height = l_char_size.y() > 0 ? l_char_size.y() : 60;
+    for (AOCharButton *l_button : qAsConst(ui_char_button_list))
+      l_button->set_button_size(button_width, button_height);
+  }
+
   set_size_and_pos(ui_char_select_left, "char_select_left");
   ui_char_select_left->set_image("arrow_left");
 

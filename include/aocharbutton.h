@@ -26,6 +26,9 @@ public:
 
   void apply_taken_image();
 
+  // Size of the button and its overlays, a theme can set it with char_button_size
+  void set_button_size(int p_width, int p_height);
+
   void set_image(QString p_character);
 
 private:

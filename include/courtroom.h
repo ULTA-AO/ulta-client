@@ -768,8 +768,9 @@ private:
   int char_rows = 9;
   int max_chars_on_page = 90;
 
-  const int button_width = 60;
-  const int button_height = 60;
+  // Character select icon size, 60 x 60 unless the theme sets char_button_size
+  int button_width = 60;
+  int button_height = 60;
 
   int current_emote_page = 0;
   int current_emote = 0;
