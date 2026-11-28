@@ -140,6 +140,7 @@ private:
 signals:
   void reloadThemeRequest();
   void audioDeviceChanged();
+  void emoteLookChanged();
 
 private slots:
   void savePressed();

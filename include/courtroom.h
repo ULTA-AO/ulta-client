@@ -1022,6 +1022,8 @@ private:
 
   void regenerate_ic_chatlog();
 public slots:
+  // Redraws the emote icons, used when their look settings change
+  void refresh_emote_icons();
   void objection_done();
   void preanim_done();
   void do_screenshake();

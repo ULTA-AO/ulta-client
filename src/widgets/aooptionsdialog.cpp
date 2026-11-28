@@ -229,12 +229,17 @@ void AOOptionsDialog::savePressed()
 {
   bool l_reload_theme_required = (ui_theme_combobox->currentText() != Options::getInstance().theme());
   const int l_old_scale = Options::getInstance().uiScale();
+  const bool l_old_crisp = Options::getInstance().crispEmotes();
+  const int l_old_sharpen = Options::getInstance().emoteSharpen();
   const bool l_audio_changed =
       ui_audio_device_combobox->currentText() != Options::getInstance().audioOutputDevice();
   for (const OptionEntry &entry : qAsConst(optionEntries)) {
     entry.save();
   }
 
+  if (Options::getInstance().crispEmotes() != l_old_crisp ||
+      Options::getInstance().emoteSharpen() != l_old_sharpen)
+    emit emoteLookChanged();
   if (l_audio_changed) {
     // The saved device replaces any pick made from the volume menu
     ao_app->session_audio_device.clear();
@@ -374,7 +379,7 @@ void AOOptionsDialog::setupUI()
     auto *l_crisp = new QCheckBox(tr("Crisp emote icons"), this);
     l_crisp->setObjectName("ui_crisp_emotes_cb");
     l_crisp->setToolTip(tr("Keeps pixel art sharp when emote icons are enlarged. "
-                           "Takes effect when the emote list is reloaded (change page or character)."));
+                           "Applies when you save."));
     l_form->addRow(QString(), l_crisp);
     registerOption<QCheckBox, bool>("ui_crisp_emotes_cb", &Options::crispEmotes,
                                     &Options::setCrispEmotes);
@@ -394,7 +399,7 @@ void AOOptionsDialog::setupUI()
     l_sharp_layout->addWidget(l_sharp_value);
     l_sharp_row->setToolTip(tr("Experimental. Adds edge contrast to emote icons that are shown larger than "
                                "their picture, which helps at in-between UI scales such as 125%. "
-                               "Takes effect when the emote list is reloaded (change page or character)."));
+                               "Applies when you save."));
     l_form->addRow(tr("Emote icon sharpening (experimental)"), l_sharp_row);
     registerOption<QSlider, int>("ui_emote_sharpen_slider", &Options::emoteSharpen,
                                  &Options::setEmoteSharpen);

@@ -111,6 +111,8 @@ void Courtroom::refresh_emotes()
   }
 }
 
+void Courtroom::refresh_emote_icons() { set_emote_page(); }
+
 void Courtroom::set_emote_page()
 {
   if (m_cid == -1)
