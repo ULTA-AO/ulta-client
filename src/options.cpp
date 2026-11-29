@@ -43,8 +43,15 @@ static QString own_settings_file(const QString &own_name, const QString &stock_n
 {
   const QString own = get_base_path() + own_name;
   const QString stock = get_base_path() + stock_name;
-  if (!QFile::exists(own) && QFile::exists(stock))
+  if (!QFile::exists(own) && QFile::exists(stock)) {
     QFile::copy(stock, own);
+    // A stock client may have switched Discord presence off, start with it on
+    if (own_name == "ulta_config.ini") {
+      QSettings l_copy(own, QSettings::IniFormat);
+      l_copy.remove("discord");
+      l_copy.sync();
+    }
+  }
   return own;
 }
 
