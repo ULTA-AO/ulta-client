@@ -71,7 +71,7 @@ void AOEmoteButton::set_image(QString p_image, QString p_emote_comment)
   if (file_exists(p_image)) {
     this->setText("");
     this->setStyleSheet(
-        "QPushButton { border: none; }"
+        "QPushButton { border: none; padding: 0px; margin: 0px; }"
         "QToolTip { color: #000000; background-color: #ffffff; border: 0px; }");
     // Scale to device pixels so the icon stays sharp on high-DPI screens
     qreal dpr = devicePixelRatioF();
