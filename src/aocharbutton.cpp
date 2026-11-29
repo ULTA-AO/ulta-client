@@ -41,6 +41,10 @@ void AOCharButton::set_button_size(int p_width, int p_height)
   ui_taken->resize(p_width, p_height);
   ui_passworded->resize(p_width, p_height);
   ui_selector->resize(p_width + 2, p_height + 2);
+  // The overlay pictures are scaled when they are loaded, so load them again at the new size
+  ui_taken->set_image("char_taken");
+  ui_passworded->set_image("char_passworded");
+  ui_selector->set_image("char_selector");
 }
 
 void AOCharButton::reset()
