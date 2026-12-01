@@ -20,6 +20,29 @@
 #include <QPluginLoader>
 #include <QTranslator>
 #include <QResource>
+#include <QAbstractButton>
+#include <QComboBox>
+#include <QSlider>
+#include <QTabBar>
+
+// Clickable widgets get the pointing hand cursor, unless one was set on purpose
+class ClickCursorFilter : public QObject {
+public:
+  using QObject::QObject;
+
+protected:
+  bool eventFilter(QObject *obj, QEvent *event) override
+  {
+    if (event->type() == QEvent::Show) {
+      QWidget *w = qobject_cast<QWidget *>(obj);
+      if (w && !w->testAttribute(Qt::WA_SetCursor) &&
+          (qobject_cast<QAbstractButton *>(w) || qobject_cast<QComboBox *>(w) ||
+           qobject_cast<QSlider *>(w) || qobject_cast<QTabBar *>(w)))
+        w->setCursor(Qt::PointingHandCursor);
+    }
+    return false;
+  }
+};
 
 // UI scale has to be known before the application object exists, so it is read
 // straight from the settings file (and a --scale N argument can reset it)
@@ -75,6 +98,7 @@ int main(int argc, char *argv[])
   }
 #endif
   AOApplication main_app(argc, argv);
+  main_app.installEventFilter(new ClickCursorFilter(&main_app));
 #ifdef Q_OS_MAC
   // Segoe UI is not on macOS, use the system font instead of a random fallback
   QFont::insertSubstitution("Segoe UI", ".AppleSystemUIFont");
