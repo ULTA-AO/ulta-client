@@ -1,8 +1,10 @@
 #include "options.h"
 #include "file_functions.h"
+#include "ulta_lock.h"
 
 #include <QCoreApplication>
 #include <QDebug>
+#include <QDir>
 #include <QFile>
 #include <QLocale>
 #include <QObject>
@@ -100,7 +102,12 @@ void Options::migrate()
 
 QString Options::theme() const
 {
-  return config.value("theme", "default").toString();
+  // Without a saved theme the locked build uses its own default
+  QString l_default = "default";
+  if (UltaLock::enabled &&
+      QDir(get_ulta_builtin_path() + "themes/ULTADefault5x3").exists())
+    l_default = "ULTADefault5x3";
+  return config.value("theme", l_default).toString();
 }
 
 void Options::setTheme(QString value) { config.setValue("theme", value); }
