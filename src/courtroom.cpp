@@ -50,7 +50,7 @@ Courtroom::Courtroom(AOApplication *p_ao_app) : QMainWindow()
 #endif
 
   keepalive_timer = new QTimer(this);
-  keepalive_timer->start(45000);
+  keepalive_timer->start(15000);
 
   chat_tick_timer = new QTimer(this);
 

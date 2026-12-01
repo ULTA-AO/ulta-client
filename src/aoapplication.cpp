@@ -139,7 +139,10 @@ void AOApplication::server_disconnected()
   // Stop recording, later lobby traffic does not belong in the demo
   log_filename.clear();
   if (courtroom_constructed) {
-    call_notice(tr("Disconnected from server."));
+    const QString l_notice =
+        disconnect_notice.isEmpty() ? tr("Disconnected from server.") : disconnect_notice;
+    disconnect_notice.clear();
+    call_notice(l_notice);
     construct_lobby();
     destruct_courtroom();
   }

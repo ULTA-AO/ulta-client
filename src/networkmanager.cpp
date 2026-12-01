@@ -18,6 +18,10 @@ NetworkManager::NetworkManager(AOApplication *parent) : QObject(parent)
 
   http = new QNetworkAccessManager(this);
   heartbeat_timer = new QTimer(this);
+  watchdog_timer = new QTimer(this);
+  watchdog_timer->setInterval(10000);
+  connect(watchdog_timer, &QTimer::timeout, this, &NetworkManager::check_server_alive);
+  watchdog_timer->start();
 
   QString master_config =
       Options::getInstance().alternativeMasterserver();
@@ -211,6 +215,7 @@ void NetworkManager::connect_to_server(server_type p_server)
   }
 
   connected = true;
+  last_received.restart();
   active_connection_type = p_server.socket_type;
 }
 
@@ -256,8 +261,39 @@ void NetworkManager::ship_server_packet(QString p_packet)
   }
 }
 
+void NetworkManager::check_server_alive()
+{
+  // A late tick means the app was busy, not that the server went quiet
+  const bool l_late = last_watchdog_tick.isValid() && last_watchdog_tick.elapsed() > 20000;
+  last_watchdog_tick.restart();
+  if (l_late) {
+    last_received.restart();
+    return;
+  }
+  if (!connected || demo_connection || !ao_app->courtroom_constructed ||
+      !last_received.isValid() || last_received.elapsed() < 40000)
+    return;
+
+  qWarning() << "the server stopped answering, dropping the connection";
+  ao_app->disconnect_notice =
+      tr("Lost connection to the server.\nYou are back in the lobby. Press Join to connect again.");
+  connected = false;
+  switch (active_connection_type) {
+  case TCP:
+    server_socket.tcp->abort();
+    server_socket.tcp->deleteLater();
+    break;
+  case WEBSOCKETS:
+    server_socket.ws->abort();
+    server_socket.ws->deleteLater();
+    break;
+  }
+  ao_app->server_disconnected();
+}
+
 void NetworkManager::handle_server_packet(const QString& p_data)
 {
+  last_received.restart();
   QString in_data = p_data;
 
   if (!p_data.endsWith("%")) {

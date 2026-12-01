@@ -7,6 +7,7 @@
 #include <QDnsLookup>
 #include <QNetworkAccessManager>
 #include <QtWebSockets/QWebSocket>
+#include <QElapsedTimer>
 #include <QTime>
 #include <QTimer>
 
@@ -33,6 +34,12 @@ private:
   bool connected = false;
 
   QTimer *heartbeat_timer;
+
+  // Drops the connection when the server stops answering
+  QTimer *watchdog_timer;
+  QElapsedTimer last_received;
+  QElapsedTimer last_watchdog_tick;
+  void check_server_alive();
 
   const QString DEFAULT_MS_BASEURL = "http://servers.aceattorneyonline.com";
   QString ms_baseurl = DEFAULT_MS_BASEURL;

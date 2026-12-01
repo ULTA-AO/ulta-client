@@ -68,6 +68,8 @@ public:
 
   bool lobby_constructed = false;
   bool courtroom_constructed = false;
+  // Shown instead of the usual text when the connection is dropped by the client
+  QString disconnect_notice;
 
   void construct_lobby();
   // Locked build: shown as a card in the lobby, otherwise a popup
