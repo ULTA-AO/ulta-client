@@ -406,12 +406,16 @@ QString AOApplication::get_image_suffix(VPath path_to_check, bool static_image)
   return get_real_path(path_to_check, suffixes);
 }
 
-// Some char.ini files write the frame sound sections in lowercase
+// Some char.ini files write the frame effect sections in lowercase
 static QString lower_frame_tag(const QString &p_tag)
 {
-  if (!p_tag.endsWith("_FrameSFX"))
-    return p_tag;
-  return p_tag.left(p_tag.size() - 9) + "_framesfx";
+  static const QStringList suffixes = {"_FrameSFX", "_FrameRealization",
+                                       "_FrameScreenshake"};
+  for (const QString &suffix : suffixes) {
+    if (p_tag.endsWith(suffix))
+      return p_tag.left(p_tag.size() - suffix.size()) + suffix.toLower();
+  }
+  return p_tag;
 }
 
 // returns whatever is to the right of "search_line =" within target_tag and
