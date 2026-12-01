@@ -264,8 +264,14 @@ void AOOptionsDialog::buttonClicked(QAbstractButton *button)
             this, "", "Restore default settings?\nThis can't be undone!",
             QMessageBox::Yes | QMessageBox::No) == QMessageBox::Yes) {
       // Destructive operation.
+      const QString l_old_theme = Options::getInstance().theme();
+      const QString l_old_subtheme = Options::getInstance().subTheme();
       Options::getInstance().clearConfig();
       updateValues();
+      // The theme on screen must follow the restored one, or the two get mixed
+      if (l_old_theme != Options::getInstance().theme() ||
+          l_old_subtheme != Options::getInstance().subTheme())
+        emit reloadThemeRequest();
     }
   }
 }

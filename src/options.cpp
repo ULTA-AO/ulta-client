@@ -105,8 +105,8 @@ QString Options::theme() const
   // Without a saved theme the locked build uses its own default
   QString l_default = "default";
   if (UltaLock::enabled &&
-      QDir(get_ulta_builtin_path() + "themes/ULTADefault5x3").exists())
-    l_default = "ULTADefault5x3";
+      QDir(get_ulta_builtin_path() + "themes/ULTADefault4x3").exists())
+    l_default = "ULTADefault4x3";
   return config.value("theme", l_default).toString();
 }
 
