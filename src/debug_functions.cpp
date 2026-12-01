@@ -29,6 +29,10 @@ void call_notice(QString p_message)
 
   msgBox->setAttribute(Qt::WA_DeleteOnClose);
   msgBox->setText(p_message);
+  // The native Mac alert ignores the countdown text
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+  msgBox->setOption(QMessageBox::Option::DontUseNativeDialog, true);
+#endif
   msgBox->setWindowTitle(
       QCoreApplication::translate("debug_functions", "Notice"));
 

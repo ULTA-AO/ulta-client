@@ -406,6 +406,14 @@ QString AOApplication::get_image_suffix(VPath path_to_check, bool static_image)
   return get_real_path(path_to_check, suffixes);
 }
 
+// Some char.ini files write the frame sound sections in lowercase
+static QString lower_frame_tag(const QString &p_tag)
+{
+  if (!p_tag.endsWith("_FrameSFX"))
+    return p_tag;
+  return p_tag.left(p_tag.size() - 9) + "_framesfx";
+}
+
 // returns whatever is to the right of "search_line =" within target_tag and
 // terminator_tag, trimmed returns the empty string if the search line couldnt
 // be found
@@ -420,6 +428,11 @@ QString AOApplication::read_char_ini(QString p_char, QString p_search_line,
   settings.beginGroup(target_tag);
   QString value = settings.value(p_search_line).value<QString>();
   settings.endGroup();
+  if (value.isEmpty() && lower_frame_tag(target_tag) != target_tag) {
+    settings.beginGroup(lower_frame_tag(target_tag));
+    value = settings.value(p_search_line).value<QString>();
+    settings.endGroup();
+  }
   return value;
 }
 
@@ -454,6 +467,8 @@ QStringList AOApplication::read_ini_tags(VPath p_path, QString target_tag)
   }
   if (!settings.group().isEmpty())
     settings.endGroup();
+  if (r_values.isEmpty() && lower_frame_tag(target_tag) != target_tag)
+    return read_ini_tags(p_path, lower_frame_tag(target_tag));
   return r_values;
 }
 
