@@ -34,9 +34,10 @@ void Options::migrateCallwords()
     l_callwords.append(line);
   }
   l_file.close();
-  l_file.remove();
 
   setCallwords(l_callwords);
+  // Imported once, the file is left for other clients
+  config.setValue("callwords_imported", true);
 }
 
 // ULTA AO keeps its own settings files so it does not share them with a stock
@@ -78,7 +79,8 @@ void Options::migrate()
   if (config.contains("show_custom_shownames")) {
     config.remove("show_custom_shownames");
   }
-  if (QFile::exists(get_base_path() + "callwords.ini")) {
+  if (!config.value("callwords_imported", false).toBool() &&
+      QFile::exists(get_base_path() + "callwords.ini")) {
     migrateCallwords();
   }
   if (config.contains("ooc_name")) {

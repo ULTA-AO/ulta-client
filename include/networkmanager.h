@@ -48,6 +48,8 @@ private:
 
   bool partial_packet = false;
   QString temp_packet = "";
+  QByteArray tcp_buffer;
+  void receive_tcp_data(const QByteArray &p_data);
 
   unsigned int s_decryptor = 5;
 

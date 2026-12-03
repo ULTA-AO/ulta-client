@@ -14,5 +14,7 @@ QString get_base_path();
 QString get_ulta_builtin_path();
 // Folder for session logs and demos, with a trailing slash
 QString get_logs_path();
+// Folder for private evidence, with a trailing slash
+QString get_inventories_path();
 
 #endif // FILE_FUNCTIONS_H

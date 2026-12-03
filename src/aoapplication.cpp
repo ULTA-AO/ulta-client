@@ -206,6 +206,17 @@ bool AOApplication::audio_device_ok() const
   return (info.flags & BASS_DEVICE_ENABLED) && (info.flags & BASS_DEVICE_INIT);
 }
 
+static void set_default_soundfont()
+{
+  const QString l_path = get_base_path() + "soundfont.sf2";
+#if (defined(_WIN32) || defined(_WIN64))
+  // Passed as UTF-16 so folder names with accents work
+  BASS_SetConfigPtr(BASS_CONFIG_MIDI_DEFFONT | BASS_UNICODE, l_path.utf16());
+#else
+  BASS_SetConfigPtr(BASS_CONFIG_MIDI_DEFFONT, l_path.toUtf8().constData());
+#endif
+}
+
 void AOApplication::initBASS()
 {
   BASS_SetConfig(BASS_CONFIG_DEV_DEFAULT, 1);
@@ -236,7 +247,7 @@ void AOApplication::initBASS()
           last_audio_error = 0;
           load_bass_plugins();
           qInfo() << info.name << "was set as the default audio output device.";
-          BASS_SetConfigPtr(BASS_CONFIG_MIDI_DEFFONT, QString(get_base_path() + "soundfont.sf2").toStdString().c_str());
+          set_default_soundfont();
           return;
         }
         // Device could not be opened (e.g. headphones that reconnected), remember why and use the
@@ -248,7 +259,7 @@ void AOApplication::initBASS()
     BASS_Init(-1, 48000, BASS_DEVICE_LATENCY, nullptr, nullptr);
     load_bass_plugins();
   }
-  BASS_SetConfigPtr(BASS_CONFIG_MIDI_DEFFONT, QString(get_base_path() + "soundfont.sf2").toStdString().c_str());
+  set_default_soundfont();
 }
 
 #if (defined(_WIN32) || defined(_WIN64))

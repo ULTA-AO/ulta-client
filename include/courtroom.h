@@ -975,6 +975,10 @@ private:
   AOButton *ui_evidence_save;
   AOButton *ui_evidence_load;
   QPlainTextEdit *ui_evidence_description;
+  QLabel *ui_evidence_mode;
+  int m_evidence_description_length = 0;
+  bool evidence_fits(const QStringList &p_contents);
+  void update_evidence_mode_label();
 
 
   AOImage *ui_char_select_background;

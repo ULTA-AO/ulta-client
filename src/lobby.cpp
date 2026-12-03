@@ -785,6 +785,9 @@ void Lobby::on_demos_clicked()
 
 void Lobby::onReloadThemeRequested()
 {
+  // The ULTA title screen has no themed parts, and rebuilding the stock form would cover it
+  if (UltaLock::enabled)
+    return;
   // This is destructive to the active widget data.
   // Whatever, this is lobby. Nothing here is worth saving.
   delete centralWidget();

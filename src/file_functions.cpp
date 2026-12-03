@@ -1,3 +1,4 @@
+#include <QStandardPaths>
 #include "file_functions.h"
 #include <QDir>
 
@@ -50,6 +51,19 @@ QString get_logs_path()
   return QDir::cleanPath(QCoreApplication::applicationDirPath() + "/../../..") + "/logs/";
 #else
   return QCoreApplication::applicationDirPath() + "/logs/";
+#endif
+}
+
+QString get_inventories_path()
+{
+#if defined(__APPLE__)
+  // Next to the .app like the logs, in the user's data folder if that is not writable
+  const QString l_beside = QDir::cleanPath(QCoreApplication::applicationDirPath() + "/../../..");
+  if (!QFileInfo(l_beside).isWritable())
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/inventories/";
+  return l_beside + "/inventories/";
+#else
+  return QCoreApplication::applicationDirPath() + "/inventories/";
 #endif
 }
 

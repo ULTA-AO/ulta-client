@@ -295,6 +295,9 @@ public:
   // a string
   QStringList get_effects(QString p_char);
 
+  // Path to read an effects list from, old lists are converted in a temp copy
+  QString readable_effects_ini(const QString &p_path);
+
   // Get the correct effect image
   QString get_effect(QString effect, QString p_char, QString p_folder);
 

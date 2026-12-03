@@ -154,6 +154,11 @@ void NetworkManager::connect_to_server(server_type p_server)
   }
   disconnect_from_server();
 
+  // Nothing of an earlier connection carries over
+  tcp_buffer.clear();
+  temp_packet.clear();
+  partial_packet = false;
+
   qInfo().nospace().noquote() << "connecting to " << p_server.ip << ":"
                               << p_server.port;
 
@@ -169,7 +174,7 @@ void NetworkManager::connect_to_server(server_type p_server)
       qDebug() << "established connection to server";
     });
     connect(server_socket.tcp, &QIODevice::readyRead, this, [this] {
-      handle_server_packet(QString::fromUtf8(server_socket.tcp->readAll()));
+      receive_tcp_data(server_socket.tcp->readAll());
     });
     connect(server_socket.tcp, &QAbstractSocket::disconnected, ao_app,
             &AOApplication::server_disconnected);
@@ -289,6 +294,19 @@ void NetworkManager::check_server_alive()
     break;
   }
   ao_app->server_disconnected();
+}
+
+void NetworkManager::receive_tcp_data(const QByteArray &p_data)
+{
+  last_received.restart();
+  tcp_buffer += p_data;
+  // Decode only up to the last packet end, a character can be split between reads
+  const int l_end = tcp_buffer.lastIndexOf('%');
+  if (l_end < 0)
+    return;
+  const QByteArray l_complete = tcp_buffer.left(l_end + 1);
+  tcp_buffer.remove(0, l_end + 1);
+  handle_server_packet(QString::fromUtf8(l_complete));
 }
 
 void NetworkManager::handle_server_packet(const QString& p_data)

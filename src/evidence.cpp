@@ -1,5 +1,14 @@
 #include "courtroom.h"
+#include "file_functions.h"
 #include "options.h"
+
+#include <QSignalBlocker>
+#include <QToolTip>
+
+// Longest description that can be typed, and longest evidence packet sent to the server,
+// which drops connections that send more than 8192 characters
+static const int EVIDENCE_DESCRIPTION_MAX = 6000;
+static const int EVIDENCE_PACKET_MAX = 8000;
 
 void Courtroom::initialize_evidence()
 {
@@ -14,6 +23,12 @@ void Courtroom::initialize_evidence()
   ui_evidence_name->setFrame(false);
   ui_evidence_name->setObjectName("ui_evidence_name");
   ui_evidence_name->setReadOnly(true);
+  ui_evidence_name->setAttribute(Qt::WA_MacShowFocusRect, false);
+
+  ui_evidence_mode = new QLabel(ui_evidence);
+  ui_evidence_mode->setObjectName("ui_evidence_mode");
+  ui_evidence_mode->setAlignment(Qt::AlignCenter);
+  ui_evidence_mode->setAttribute(Qt::WA_TransparentForMouseEvents);
 
   ui_evidence_buttons = new QWidget(ui_evidence);
   ui_evidence_buttons->setObjectName("ui_evidence_buttons");
@@ -104,7 +119,7 @@ void Courtroom::initialize_evidence()
           &Courtroom::on_evidence_edited);
 
   ui_evidence->hide();
-  evidence_load("inventories/autosave.ini");
+  evidence_load(get_inventories_path() + "autosave.ini");
 }
 
 void Courtroom::refresh_evidence()
@@ -128,6 +143,7 @@ void Courtroom::refresh_evidence()
     ui_evidence->set_image("evidence_background_private");
 
   set_size_and_pos(ui_evidence_name, "evidence_name");
+  update_evidence_mode_label();
 
   set_size_and_pos(ui_evidence_buttons, "evidence_buttons");
 
@@ -497,8 +513,12 @@ void Courtroom::on_evidence_double_clicked(int p_id)
 
   evi_type f_evi = local_evidence_list.at(f_real_id);
 
-  ui_evidence_description->clear();
-  ui_evidence_description->appendPlainText(f_evi.description);
+  {
+    const QSignalBlocker l_blocker(ui_evidence_description);
+    ui_evidence_description->clear();
+    ui_evidence_description->appendPlainText(f_evi.description);
+    m_evidence_description_length = ui_evidence_description->toPlainText().size();
+  }
   ui_evidence_description->setReadOnly(false);
   ui_evidence_description->setToolTip(tr("Click to edit..."));
   ui_evidence_description->moveCursor(QTextCursor::Start);
@@ -580,7 +600,7 @@ void Courtroom::on_evidence_delete_clicked()
     set_evidence_page();
 
     // Autosave private evidence
-    evidence_save("inventories/autosave.ini");
+    evidence_save(get_inventories_path() + "autosave.ini");
   }
 
   current_evidence = 0;
@@ -607,6 +627,10 @@ bool Courtroom::on_evidence_x_clicked()
   int ret = msgBox->exec();
   switch (ret) {
   case QMessageBox::Save:
+    if (current_evidence_global &&
+        !evidence_fits({QString::number(current_evidence), ui_evidence_name->text(),
+                        ui_evidence_description->toPlainText(), ui_evidence_image_name->text()}))
+      return false;
     evidence_close();
     on_evidence_ok_clicked();
     return true;
@@ -632,6 +656,10 @@ void Courtroom::on_evidence_ok_clicked()
       f_contents.append(ui_evidence_description->toPlainText());
       f_contents.append(ui_evidence_image_name->text());
 
+      if (!evidence_fits(f_contents)) {
+        ui_evidence_ok->show();
+        return;
+      }
       ao_app->send_server_packet(new AOPacket("EE", f_contents));
     }
     else {
@@ -647,7 +675,7 @@ void Courtroom::on_evidence_ok_clicked()
 
   // Autosave private evidence
   if (!current_evidence_global) {
-    evidence_save("inventories/autosave.ini");
+    evidence_save(get_inventories_path() + "autosave.ini");
   }
 }
 
@@ -672,6 +700,8 @@ void Courtroom::on_evidence_transfer_clicked()
     f_contents.append(f_evi.image);
 
     name = f_evi.name;
+    if (!evidence_fits(f_contents))
+      return;
     ao_app->send_server_packet(new AOPacket("PE", f_contents));
   }
   else // Transfer global evidence to private
@@ -681,7 +711,7 @@ void Courtroom::on_evidence_transfer_clicked()
     private_evidence_list.append(f_evi);
 
     // Autosave private evidence
-    evidence_save("inventories/autosave.ini");
+    evidence_save(get_inventories_path() + "autosave.ini");
   }
 
   QMessageBox *msgBox = new QMessageBox;
@@ -692,8 +722,35 @@ void Courtroom::on_evidence_transfer_clicked()
   msgBox->exec();
 }
 
+bool Courtroom::evidence_fits(const QStringList &p_contents)
+{
+  AOPacket l_packet("EE", p_contents);
+  l_packet.net_encode();
+  if (l_packet.to_string().size() <= EVIDENCE_PACKET_MAX)
+    return true;
+  QMessageBox::information(nullptr, tr("ULTA AO"),
+                           tr("This evidence is too long to share. Shorten its description."));
+  return false;
+}
+
 void Courtroom::on_evidence_edited()
 {
+  const int l_length = ui_evidence_description->toPlainText().size();
+  const int l_allowed = qMax(EVIDENCE_DESCRIPTION_MAX, m_evidence_description_length);
+  if (!ui_evidence_description->isReadOnly() && l_length > l_allowed) {
+    // Take back the part that was just typed or pasted over the limit
+    QTextCursor l_cursor = ui_evidence_description->textCursor();
+    const int l_end = l_cursor.position();
+    l_cursor.setPosition(qMax(0, l_end - (l_length - l_allowed)));
+    l_cursor.setPosition(l_end, QTextCursor::KeepAnchor);
+    l_cursor.removeSelectedText();
+    QToolTip::showText(ui_evidence_description->mapToGlobal(QPoint(0, 0)),
+                       tr("Descriptions are limited to %1 characters.").arg(EVIDENCE_DESCRIPTION_MAX),
+                       ui_evidence_description);
+    return;
+  }
+  m_evidence_description_length = l_length;
+
   if (current_evidence >=
       local_evidence_list.size()) // Should never happen but you never know.
     return;
@@ -714,6 +771,26 @@ void Courtroom::evidence_close()
   ui_evidence_name->setReadOnly(true);
   ui_evidence_image_name->setReadOnly(true);
   ui_evidence_overlay->hide();
+}
+
+void Courtroom::update_evidence_mode_label()
+{
+  const pos_size_type l_design =
+      ao_app->get_element_dimensions("evidence_mode_label", "courtroom_design.ini");
+  if (l_design.width > 0 && l_design.height > 0) {
+    ui_evidence_mode->setGeometry(l_design.x, l_design.y, l_design.width, l_design.height);
+    ui_evidence_mode->show();
+  }
+  else {
+    // Without a theme position it sits left of the name bar, if there is room
+    const int l_width = ui_evidence_name->x() - 8;
+    ui_evidence_mode->setGeometry(4, ui_evidence_name->y(), l_width, ui_evidence_name->height());
+    ui_evidence_mode->setVisible(l_width >= 48);
+  }
+  ui_evidence_mode->setStyleSheet(
+      QString("QLabel { background: transparent; color: %1; font-size: 12px; font-weight: bold; }")
+          .arg(ao_app->get_color("evidence_name_color", "courtroom_fonts.ini").name()));
+  ui_evidence_mode->setText(current_evidence_global ? tr("GLOBAL") : tr("PRIVATE"));
 }
 
 void Courtroom::evidence_switch(bool global)
@@ -751,6 +828,7 @@ void Courtroom::evidence_switch(bool global)
     ui_evidence_switch->setToolTip(
         tr("Current evidence is private. Click to switch to global."));
   }
+  update_evidence_mode_label();
   current_evidence_page = 0;
   set_evidence_page();
 }
@@ -761,14 +839,12 @@ void Courtroom::on_evidence_save_clicked()
     return; // Don't allow saving/loading operations when in global inventory
             // mode for now
 
-  // "Inventories" dir keeps our private evidence data
-  if (!dir_exists("inventories")) {
-    // Create one if it doesn't yet exist
-    QDir("inventories").mkdir("inventories");
-  }
+  QDir().mkpath(get_inventories_path());
 
   QString p_path = QFileDialog::getSaveFileName(
-      this, tr("Save Inventory"), "inventories/", tr("Ini Files (*.ini)"));
+      this, tr("Save Inventory"), get_inventories_path(), tr("Ini Files (*.ini)"));
+  if (p_path.isEmpty())
+    return;
 
   evidence_close();
   ui_evidence_name->setText("");
@@ -783,7 +859,7 @@ void Courtroom::on_evidence_load_clicked()
             // mode for now
 
   QString p_path = QFileDialog::getOpenFileName(
-      this, tr("Open Inventory"), "inventories/", tr("Ini Files (*.ini)"));
+      this, tr("Open Inventory"), get_inventories_path(), tr("Ini Files (*.ini)"));
   if (p_path.isEmpty())
     return;
 
@@ -821,11 +897,7 @@ void Courtroom::evidence_load(QString filename)
 
 void Courtroom::evidence_save(QString filename)
 {
-  // "Inventories" dir keeps our private evidence data
-  if (!dir_exists("inventories")) {
-    // Create one if it doesn't yet exist
-    QDir("inventories").mkdir("inventories");
-  }
+  QDir().mkpath(QFileInfo(filename).absolutePath());
 
   QSettings inventory(filename, QSettings::IniFormat);
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
@@ -840,6 +912,8 @@ void Courtroom::evidence_save(QString filename)
     inventory.endGroup();
   }
   inventory.sync();
+  if (inventory.status() != QSettings::NoError)
+    qWarning() << "Could not save private evidence to" << filename;
 }
 
 bool Courtroom::compare_evidence_changed(evi_type evi_a, evi_type evi_b)

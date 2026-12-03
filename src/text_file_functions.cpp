@@ -1,7 +1,25 @@
 #include "text_file_functions.h"
 #include "aoutils.h"
 #include "options.h"
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QHash>
 #include <QRegularExpression>
+
+// Text files are UTF-8, older ones may use the system encoding
+static QString decode_text(QByteArray p_data)
+{
+  if (p_data.startsWith("\xff\xfe") || p_data.startsWith("\xfe\xff")) {
+    QTextStream l_in(p_data);
+    return l_in.readAll();
+  }
+  if (p_data.startsWith("\xef\xbb\xbf"))
+    p_data.remove(0, 3);
+  const QString l_text = QString::fromUtf8(p_data);
+  if (l_text.toUtf8() != p_data)
+    return QString::fromLocal8Bit(p_data);
+  return l_text;
+}
 
 QStringList AOApplication::get_list_file(VPath path)
 {
@@ -19,7 +37,8 @@ QStringList AOApplication::get_list_file(QString p_file)
   if (!p_ini.open(QIODevice::ReadOnly))
     return return_value;
 
-  QTextStream in(&p_ini);
+  QString l_text = decode_text(p_ini.readAll());
+  QTextStream in(&l_text);
 
   while (!in.atEnd()) {
     QString line = in.readLine();
@@ -41,8 +60,7 @@ QString AOApplication::read_file(QString filename)
     return QString();
   }
 
-  QTextStream in(&f_log);
-  QString text = in.readAll();
+  QString text = decode_text(f_log.readAll());
   f_log.close();
   return text;
 }
@@ -406,16 +424,33 @@ QString AOApplication::get_image_suffix(VPath path_to_check, bool static_image)
   return get_real_path(path_to_check, suffixes);
 }
 
-// Some char.ini files write the frame effect sections in lowercase
-static QString lower_frame_tag(const QString &p_tag)
+// Frame effect sections may differ from the emote name in capitalization.
+// Returns the section as the file spells it
+static QString frame_section(const QString &p_path, QSettings &p_settings, const QString &p_tag)
 {
-  static const QStringList suffixes = {"_FrameSFX", "_FrameRealization",
-                                       "_FrameScreenshake"};
-  for (const QString &suffix : suffixes) {
-    if (p_tag.endsWith(suffix))
-      return p_tag.left(p_tag.size() - suffix.size()) + suffix.toLower();
+  if (!p_tag.endsWith("_FrameSFX") && !p_tag.endsWith("_FrameRealization") &&
+      !p_tag.endsWith("_FrameScreenshake"))
+    return p_tag;
+
+  // Looked up once per file, this runs for every frame of an animation
+  static QHash<QString, QHash<QString, QString>> s_cache;
+  const QString l_key =
+      p_path + QString::number(QFileInfo(p_path).lastModified().toMSecsSinceEpoch());
+  auto l_found = s_cache.find(l_key);
+  if (l_found == s_cache.end()) {
+    QHash<QString, QString> l_sections;
+    const QStringList l_keys = p_settings.allKeys();
+    for (const QString &i_key : l_keys) {
+      const int l_cut = i_key.lastIndexOf('/');
+      if (l_cut > 0) {
+        const QString l_section = i_key.left(l_cut);
+        if (l_section.contains("_frame", Qt::CaseInsensitive))
+          l_sections.insert(l_section.toLower(), l_section);
+      }
+    }
+    l_found = s_cache.insert(l_key, l_sections);
   }
-  return p_tag;
+  return l_found->value(p_tag.toLower(), p_tag);
 }
 
 // returns whatever is to the right of "search_line =" within target_tag and
@@ -424,19 +459,14 @@ static QString lower_frame_tag(const QString &p_tag)
 QString AOApplication::read_char_ini(QString p_char, QString p_search_line,
                                      QString target_tag)
 {
-  QSettings settings(get_real_path(get_character_path(p_char, "char.ini")),
-                     QSettings::IniFormat);
+  const QString l_path = get_real_path(get_character_path(p_char, "char.ini"));
+  QSettings settings(l_path, QSettings::IniFormat);
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
   settings.setIniCodec("UTF-8");
 #endif
-  settings.beginGroup(target_tag);
+  settings.beginGroup(frame_section(l_path, settings, target_tag));
   QString value = settings.value(p_search_line).value<QString>();
   settings.endGroup();
-  if (value.isEmpty() && lower_frame_tag(target_tag) != target_tag) {
-    settings.beginGroup(lower_frame_tag(target_tag));
-    value = settings.value(p_search_line).value<QString>();
-    settings.endGroup();
-  }
   return value;
 }
 
@@ -458,12 +488,13 @@ void AOApplication::set_char_ini(QString p_char, QString value,
 QStringList AOApplication::read_ini_tags(VPath p_path, QString target_tag)
 {
   QStringList r_values;
-  QSettings settings(get_real_path(p_path), QSettings::IniFormat);
+  const QString l_path = get_real_path(p_path);
+  QSettings settings(l_path, QSettings::IniFormat);
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
   settings.setIniCodec("UTF-8");
 #endif
   if (!target_tag.isEmpty())
-    settings.beginGroup(target_tag);
+    settings.beginGroup(frame_section(l_path, settings, target_tag));
   QStringList keys = settings.allKeys();
   foreach (QString key, keys) {
     QString value = settings.value(key).value<QString>();
@@ -471,8 +502,6 @@ QStringList AOApplication::read_ini_tags(VPath p_path, QString target_tag)
   }
   if (!settings.group().isEmpty())
     settings.endGroup();
-  if (r_values.isEmpty() && lower_frame_tag(target_tag) != target_tag)
-    return read_ini_tags(p_path, lower_frame_tag(target_tag));
   return r_values;
 }
 
@@ -754,6 +783,41 @@ static QString ulta_builtin_effects_ini()
   return QFile::exists(l_path) ? l_path : QString();
 }
 
+QString AOApplication::readable_effects_ini(const QString &p_path)
+{
+  if (!QFile::exists(p_path))
+    return p_path;
+  {
+    QSettings l_ini(p_path, QSettings::IniFormat);
+    if (l_ini.contains("version/major") && l_ini.value("version/major").toInt() >= 2)
+      return p_path;
+  }
+
+  const QString l_key =
+      p_path + QString::number(QFileInfo(p_path).lastModified().toMSecsSinceEpoch());
+  const QString l_folder = QDir::temp().filePath("ulta-effects");
+  const QString l_copy = l_folder + "/" +
+      QString::fromLatin1(QCryptographicHash::hash(l_key.toUtf8(), QCryptographicHash::Sha1).toHex()) +
+      ".ini";
+  QSettings l_done(l_copy, QSettings::IniFormat);
+  if (l_done.value("version/major").toInt() >= 2)
+    return l_copy;
+
+  QDir().mkpath(l_folder);
+  QFile::remove(l_copy);
+  if (!QFile::copy(p_path, l_copy)) {
+    qWarning() << "Unable to copy effects.ini, skipping conversion.";
+    return p_path;
+  }
+  QFile::setPermissions(l_copy, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+  QSettings l_ini(l_copy, QSettings::IniFormat);
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+  l_ini.setIniCodec("UTF-8");
+#endif
+  AOUtils::migrateEffects(l_ini);
+  return l_copy;
+}
+
 QStringList AOApplication::get_effects(QString p_char)
 {
   // The first list along theme, subtheme, default theme is the main list (stock). The other levels,
@@ -791,24 +855,16 @@ QStringList AOApplication::get_effects(QString p_char)
       continue;
     }
 
-    QSettings l_effects_ini(i_filepath, QSettings::IniFormat);
+    // Old lists only count for the main and character lists
+    const QString l_read_path = l_extra_lists.contains(i_filepath) ? i_filepath
+                                                                   : readable_effects_ini(i_filepath);
+    QSettings l_effects_ini(l_read_path, QSettings::IniFormat);
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
     l_effects_ini.setIniCodec("UTF-8");
 #endif
-         // port legacy effects
     if (!l_effects_ini.contains("version/major") || l_effects_ini.value("version/major").toInt() < 2)
     {
-      if (l_extra_lists.contains(i_filepath))
-      {
-        continue; // ULTA: never migrate (rewrite) a list just to extend the dropdown
-      }
-      QFile effects_old(i_filepath);
-      if (QFile::copy(i_filepath, i_filepath + ".old")) {
-        AOUtils::migrateEffects(l_effects_ini);
-      }
-      else {
-        qWarning() << "Unable to copy effects.ini, skipping migration.";
-      }
+      continue;
     }
 
     QStringList l_group_list;
@@ -879,8 +935,19 @@ QString AOApplication::get_effect_property(QString fx_name, QString p_char,
   const auto misc_paths = get_asset_paths("effects.ini", Options::getInstance().theme(), Options::getInstance().subTheme(), default_theme, p_folder);
   // Real files to search, in priority order. The bundled list goes last (see ulta_builtin_effects_ini())
   QStringList real_paths;
-  for (const VPath &p : paths + misc_paths)
-    real_paths.append(get_real_path(p));
+  bool l_main_found = false;
+  for (const VPath &p : paths) {
+    QString l_real = get_real_path(p);
+    if (!l_main_found && !l_real.isEmpty()) {
+      l_main_found = true;
+      l_real = readable_effects_ini(l_real);
+    }
+    real_paths.append(l_real);
+  }
+  for (const VPath &p : misc_paths) {
+    const QString l_real = get_real_path(p);
+    real_paths.append(l_real.isEmpty() ? l_real : readable_effects_ini(l_real));
+  }
   const QString ulta_ini = ulta_builtin_effects_ini();
   if (!ulta_ini.isEmpty())
     real_paths.append(ulta_ini);
