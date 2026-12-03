@@ -58,9 +58,10 @@ void AOApplication::construct_lobby()
   w_lobby = new Lobby(this, net_manager);
   lobby_constructed = true;
 
-  QRect geometry = QGuiApplication::primaryScreen()->geometry();
-  int x = (geometry.width() - w_lobby->width()) / 2;
-  int y = (geometry.height() - w_lobby->height()) / 2;
+  // Centred on the part of the screen the task bar leaves free, title bar included
+  QRect area = QGuiApplication::primaryScreen()->availableGeometry();
+  int x = area.x() + (area.width() - w_lobby->width()) / 2;
+  int y = area.y() + qMax(0, (area.height() - w_lobby->height() - 48) / 2);
   w_lobby->move(x, y);
 
   if (Options::getInstance().discordEnabled())

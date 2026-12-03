@@ -68,11 +68,11 @@ static int early_ui_scale(int argc, char *argv[])
   for (int i = 1; i + 1 < argc; ++i) {
     if (QString(argv[i]) == "--scale") {
       percent = QString(argv[i + 1]).toInt();
-      settings.setValue("ui_scale", qBound(50, percent, 200));
+      settings.setValue("ui_scale", qBound(Options::minUiScale(), percent, 200));
       settings.sync();
     }
   }
-  return qBound(50, percent, 200);
+  return qBound(Options::minUiScale(), percent, 200);
 }
 
 int main(int argc, char *argv[])

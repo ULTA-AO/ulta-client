@@ -105,7 +105,8 @@ void Lobby::build_ulta_panel()
     // The art keeps its shape, the window shrinks on a screen too short for it
     QSize l_size = UltaLobbyPanel::artSize();
     if (const QScreen *l_screen = QGuiApplication::primaryScreen()) {
-      const int l_room = l_screen->availableGeometry().height() - 40;
+      // Leaves space for the title bar
+      const int l_room = l_screen->availableGeometry().height() - 64;
       if (l_room < l_size.height())
         l_size = l_size * (qMax(400, l_room) / qreal(l_size.height()));
     }

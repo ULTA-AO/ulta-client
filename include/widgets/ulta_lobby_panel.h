@@ -92,6 +92,7 @@ private:
   QVector<QPixmap> m_art; // full size first, then smaller copies for smooth scaling
   QPixmap m_art_still;    // the art at the size it rests at
   QPixmap m_art_title;
+  QString m_art_style;    // style sheet without the sizes that follow the window
   QTimer *m_intro_timer = nullptr;
   QElapsedTimer m_intro_clock;
   QWidget *m_intro_shield = nullptr; // takes the click that skips the intro

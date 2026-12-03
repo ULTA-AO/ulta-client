@@ -131,14 +131,24 @@ bool Options::crispEmotes() const
 
 void Options::setCrispEmotes(bool value) { config.setValue("crisp_emotes", value); }
 
+int Options::minUiScale()
+{
+  // Qt 5 shrinks the window below 100% but keeps drawing at full size
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+  return 100;
+#else
+  return 50;
+#endif
+}
+
 int Options::uiScale() const
 {
-  return qBound(50, config.value("ui_scale", 100).toInt(), 200);
+  return qBound(minUiScale(), config.value("ui_scale", 100).toInt(), 200);
 }
 
 void Options::setUiScale(int value)
 {
-  config.setValue("ui_scale", qBound(50, value, 200));
+  config.setValue("ui_scale", qBound(minUiScale(), value, 200));
 }
 
 int Options::blipRate() const { return config.value("blip_rate", 2).toInt(); }

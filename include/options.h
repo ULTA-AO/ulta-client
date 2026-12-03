@@ -53,7 +53,8 @@ public:
   void setOocName(QString value);
 
   // Returns the blip rate from config.ini (once per X symbols)
-  // Window scale in percent (50 to 200), applied at the next start
+  // Window scale in percent (minUiScale to 200), applied at the next start
+  static int minUiScale();
   int emoteSharpen() const;
   void setEmoteSharpen(int value);
   bool crispEmotes() const;

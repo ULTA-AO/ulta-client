@@ -374,10 +374,10 @@ void AOOptionsDialog::setupUI()
   if (auto *l_form = findChild<QFormLayout *>("formLayout")) {
     auto *l_scale = new QSpinBox(this);
     l_scale->setObjectName("ui_scale_spinbox");
-    l_scale->setRange(50, 200);
+    l_scale->setRange(Options::minUiScale(), 200);
     l_scale->setSingleStep(5);
     l_scale->setSuffix(" %");
-    l_scale->setToolTip(tr("Makes the whole window larger or smaller. Restart the client to apply it. "
+    l_scale->setToolTip(tr("Changes the size of the whole window. Restart the client to apply it. "
                            "If the window looks wrong afterwards, start the client with --scale 100."));
     l_form->addRow(tr("UI scale (restart to apply)"), l_scale);
     registerOption<QSpinBox, int>("ui_scale_spinbox", &Options::uiScale, &Options::setUiScale);

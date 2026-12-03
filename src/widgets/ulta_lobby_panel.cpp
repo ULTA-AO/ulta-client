@@ -462,9 +462,15 @@ void UltaLobbyPanel::loadArt()
     b->setFlat(false);
     b->setStyleSheet(l_small);
   }
-  setStyleSheet(styleSheet() +
+  m_art_style = styleSheet() +
                 "QWidget#ulta_update_card { background: rgba(34, 30, 20, 242); }"
-                "QWidget#ulta_update_card[notice=\"true\"] { background: rgba(48, 24, 26, 242); }");
+                "QWidget#ulta_update_card[notice=\"true\"] { background: rgba(48, 24, 26, 242); }";
+}
+
+// Text is sized in pixels from the window, so it fits whatever the system text size is
+static int art_text(qreal p_size, qreal k)
+{
+  return qMax(9, qRound(p_size * k));
 }
 
 // The smallest copy of the art that is at least this many pixels wide
@@ -501,11 +507,19 @@ void UltaLobbyPanel::layoutArt()
   m_title_rect = at((520 - l_title_width) / 2, l_title_center - l_title_width * 340 / 520 / 2,
                     l_title_width, l_title_width * 340 / 520);
 
-  m_join->setGeometry(l_join);
   // A radius larger than half the height would leave square corners on a small window
-  const QString l_round = QStringLiteral("QPushButton#ulta_join { border-radius: %1px; }").arg(l_join.height() / 2);
-  if (m_join->styleSheet() != l_round)
-    m_join->setStyleSheet(l_round);
+  const QString l_style =
+      m_art_style +
+      QStringLiteral("QPushButton#ulta_join { border-radius: %1px; font-size: %2px; font-weight: bold; }"
+                     "QLabel#ulta_status, QLabel#ulta_version, QPushButton#ulta_small { font-size: %3px; }"
+                     "QWidget#ulta_update_card QLabel, QWidget#ulta_update_card QPushButton { font-size: %4px; }")
+          .arg(l_join.height() / 2)
+          .arg(art_text(15, k))
+          .arg(art_text(11, k))
+          .arg(11); // the card keeps its height
+  if (styleSheet() != l_style)
+    setStyleSheet(l_style);
+  m_join->setGeometry(l_join);
   m_status->setGeometry(at(0, 720, 520, 24));
 
   const int l_card_width = qMin(440, width() - 40);
@@ -605,7 +619,7 @@ void UltaLobbyPanel::paintArt(QPainter &p)
                QRectF(m_art_title.rect()));
 
   QFont l_font = font();
-  l_font.setPixelSize(10);
+  l_font.setPixelSize(art_text(10, k));
   l_font.setBold(true);
   p.setFont(l_font);
   p.setPen(QColor(140, 146, 158));
