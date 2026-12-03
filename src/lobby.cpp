@@ -18,6 +18,7 @@
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QGuiApplication>
 #include <QScreen>
 #include <QTextBrowser>
 #include <QVBoxLayout>
@@ -100,6 +101,16 @@ void Lobby::build_ulta_panel()
   resize(520, 620);
   m_ulta_panel = new UltaLobbyPanel(UltaLock::name(), this);
   m_ulta_panel->setVersion(tr("Version %1").arg(ulta_client_version()));
+  if (m_ulta_panel->hasArt()) {
+    // The art keeps its shape, the window shrinks on a screen too short for it
+    QSize l_size = UltaLobbyPanel::artSize();
+    if (const QScreen *l_screen = QGuiApplication::primaryScreen()) {
+      const int l_room = l_screen->availableGeometry().height() - 40;
+      if (l_room < l_size.height())
+        l_size = l_size * (qMax(400, l_room) / qreal(l_size.height()));
+    }
+    setFixedSize(l_size);
+  }
   m_ulta_panel->setGeometry(rect());
   m_ulta_panel->show();
   m_ulta_panel->raise();
@@ -561,8 +572,8 @@ void Lobby::on_about_clicked()
          "Server: <a href='https://github.com/ULTA-AO/tsuserverULTA'>"
          "https://github.com/ULTA-AO/tsuserverULTA</a>"
          "<p><b>ULTA AO2 bundled content:</b><br>"
-         "ULTA logo and title art by Marilith Cribaum "
-         "(Discord: marilithcribaum01).<br>"
+         "ULTA logo, title art and title screen cover art by Marilith Cribaum "
+         "(@marilithcribaum, Discord: marilithcribaum01).<br>"
          "Effects pack: Zutra's Vanilla Effects Pack v2 (CC Edition) by "
          "Zutra (Discord: _threedott).<br>"
          "Narrator content (NarratorULTA characters, chat style and voices): "

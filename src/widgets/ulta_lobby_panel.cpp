@@ -1,5 +1,9 @@
 #include "widgets/ulta_lobby_panel.h"
+#include "file_functions.h"
 
+#include <QGraphicsOpacityEffect>
+#include <QMouseEvent>
+#include <QtMath>
 #include <QLabel>
 #include <QLinearGradient>
 #include <QProgressBar>
@@ -155,6 +159,7 @@ UltaLobbyPanel::UltaLobbyPanel(const QString &p_server_name, QWidget *parent)
   });
   m_update_card->hide();
 
+  loadArt();
   layoutChildren();
 }
 
@@ -302,6 +307,10 @@ void UltaLobbyPanel::resizeEvent(QResizeEvent *)
 
 void UltaLobbyPanel::layoutChildren()
 {
+  if (hasArt()) {
+    layoutArt();
+    return;
+  }
   const int w = width();
   const int h = height();
 
@@ -393,6 +402,11 @@ void UltaLobbyPanel::paintEvent(QPaintEvent *)
   p.setRenderHint(QPainter::Antialiasing);
   p.setRenderHint(QPainter::SmoothPixmapTransform);
 
+  if (hasArt()) {
+    paintArt(p);
+    return;
+  }
+
   QLinearGradient bg(0, 0, 0, height());
   bg.setColorAt(0.0, QColor("#0c0e12"));
   bg.setColorAt(1.0, QColor("#171a21"));
@@ -407,4 +421,292 @@ void UltaLobbyPanel::paintEvent(QPaintEvent *)
 
   if (!m_title_scaled.isNull())
     p.drawPixmap(m_title_rect.topLeft(), m_title_scaled);
+}
+
+// The cover art title screen is laid out on a 520x800 design and scaled to the window.
+// The art fills the top 520x736, the white flash of the intro sits at the point below.
+static const qreal ART_HEIGHT = 736;
+static const QPointF ART_FLASH(265, 104);
+static const QColor ART_BACKGROUND(14, 16, 21);
+
+// Intro timing in milliseconds
+static const int INTRO_FLASH = 150;
+static const int INTRO_ZOOM = 550;
+static const int INTRO_REVEAL = 2250;
+static const int INTRO_END = 2900;
+
+static qreal smooth_step(qreal k)
+{
+  k = qBound<qreal>(0, k, 1);
+  return k * k * (3 - 2 * k);
+}
+
+void UltaLobbyPanel::loadArt()
+{
+  const QString l_folder = get_ulta_builtin_path() + "lobby/";
+  const QPixmap l_cover(l_folder + "cover.jpg");
+  const QPixmap l_title(l_folder + "title.png");
+  if (l_cover.isNull() || l_title.isNull())
+    return;
+  m_art_title = l_title;
+  m_art.append(l_cover);
+  while (m_art.last().width() > 800)
+    m_art.append(m_art.last().scaledToWidth(m_art.last().width() / 2, Qt::SmoothTransformation));
+
+  m_server_name->hide();
+  const QString l_small = QStringLiteral(
+      "QPushButton { color: #bec4cd; background: rgba(30, 34, 43, 230);"
+      " border: 1px solid #3a404e; border-radius: 6px; padding: 0; }"
+      "QPushButton:hover { color: #ffffff; border-color: #e0b441; }");
+  for (QPushButton *b : {m_check, m_refresh, m_demos, m_options, m_about, m_quit}) {
+    b->setFlat(false);
+    b->setStyleSheet(l_small);
+  }
+  setStyleSheet(styleSheet() +
+                "QWidget#ulta_update_card { background: rgba(34, 30, 20, 242); }"
+                "QWidget#ulta_update_card[notice=\"true\"] { background: rgba(48, 24, 26, 242); }");
+}
+
+// The smallest copy of the art that is at least this many pixels wide
+const QPixmap &UltaLobbyPanel::artFor(qreal p_pixels) const
+{
+  int l_level = m_art.size() - 1;
+  while (l_level > 0 && m_art.at(l_level).width() < p_pixels)
+    --l_level;
+  return m_art.at(l_level);
+}
+
+void UltaLobbyPanel::layoutArt()
+{
+  const qreal k = height() / qreal(artSize().height());
+  const auto at = [k](qreal x, qreal y, qreal w, qreal h) {
+    return QRect(qRound(x * k), qRound(y * k), qRound(w * k), qRound(h * k));
+  };
+
+  const qreal dpr = devicePixelRatioF();
+  const QSize l_art_size(qRound(width() * dpr), qRound(ART_HEIGHT * k * dpr));
+  if (m_art_still.size() != l_art_size) {
+    m_art_still = artFor(l_art_size.width())
+                      .scaled(l_art_size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    m_art_still.setDevicePixelRatio(dpr);
+  }
+
+  // A notice goes above Join and the title makes room for it
+  const bool l_card = !m_update_card->isHidden();
+  const QRect l_join = at(120, 664, 280, 52);
+  const int l_card_height = 108;
+  const int l_card_top = l_join.top() - l_card_height;
+  const qreal l_title_width = (l_card ? 250 : 380) / 380.0 * 520;
+  const qreal l_title_center = l_card ? l_card_top / k - 56 : 578;
+  m_title_rect = at((520 - l_title_width) / 2, l_title_center - l_title_width * 340 / 520 / 2,
+                    l_title_width, l_title_width * 340 / 520);
+
+  m_join->setGeometry(l_join);
+  // A radius larger than half the height would leave square corners on a small window
+  const QString l_round = QStringLiteral("QPushButton#ulta_join { border-radius: %1px; }").arg(l_join.height() / 2);
+  if (m_join->styleSheet() != l_round)
+    m_join->setStyleSheet(l_round);
+  m_status->setGeometry(at(0, 720, 520, 24));
+
+  const int l_card_width = qMin(440, width() - 40);
+  m_update_card->setGeometry((width() - l_card_width) / 2, l_card_top, l_card_width, l_card_height);
+  m_update_title->setGeometry(14, 8, l_card_width - 28, 20);
+  const int l_button_width = qMax(96, m_update_button->sizeHint().width() + 8);
+  m_update_scroll->setGeometry(14, 30,
+                               l_card_width - 28 - (m_update_button->isHidden() ? 0 : l_button_width + 14),
+                               l_card_height - 42);
+  m_update_button->setGeometry(l_card_width - 14 - l_button_width, 32, l_button_width, 28);
+  m_update_bar->setGeometry(14, l_card_height - 14, l_card_width - 28, 6);
+
+  QList<QPushButton *> l_buttons;
+  for (QPushButton *b : {m_check, m_refresh, m_options, m_demos, m_about, m_quit}) {
+    if (b != m_check || m_updates_enabled)
+      l_buttons.append(b);
+  }
+  const qreal l_width = 70, l_gap = 8;
+  qreal x = (520 - l_buttons.size() * l_width - (l_buttons.size() - 1) * l_gap) / 2;
+  for (QPushButton *b : qAsConst(l_buttons)) {
+    b->setGeometry(at(x, 749, l_width, 26));
+    x += l_width + l_gap;
+  }
+  m_version->setGeometry(10, height() - 20, width() / 2, 18);
+  if (m_intro_shield) {
+    m_intro_shield->setGeometry(rect());
+    m_intro_shield->raise();
+  }
+  update();
+}
+
+void UltaLobbyPanel::paintArt(QPainter &p)
+{
+  const qreal k = height() / qreal(artSize().height());
+  const int t = m_intro_ms;
+  const bool l_intro = t >= 0;
+
+  qreal l_zoom = 1, l_art = 1, l_shade = 1, l_title = 1, l_flash = 0, l_radius = 0, l_rise = 0;
+  if (l_intro) {
+    if (t < INTRO_ZOOM) {
+      const qreal i = smooth_step((t - INTRO_FLASH) / qreal(INTRO_ZOOM - INTRO_FLASH));
+      l_zoom = 4;
+      l_art = 0.25 * i;
+      l_shade = 0;
+      l_flash = i;
+      l_radius = 20 + 70 * i;
+    }
+    else {
+      const qreal n = qBound<qreal>(0, (t - INTRO_ZOOM) / qreal(INTRO_REVEAL - INTRO_ZOOM), 1);
+      const qreal e = 1 - qPow(1 - n, 3);
+      l_zoom = qPow(4, 1 - e);
+      l_art = qMin<qreal>(1, 0.25 + n * 2.2);
+      l_shade = smooth_step((n - 0.45) / 0.55);
+      l_flash = qMax<qreal>(0, 1 - n * 1.7);
+      l_radius = 90 + 220 * e;
+    }
+    l_title = smooth_step((t - INTRO_REVEAL) / qreal(INTRO_END - INTRO_REVEAL));
+    l_rise = 14 * (1 - l_title);
+  }
+
+  p.fillRect(rect(), ART_BACKGROUND);
+  const QRectF l_target(0, 0, width(), ART_HEIGHT * k);
+  p.setOpacity(l_art);
+  if (l_zoom <= 1.001) {
+    p.drawPixmap(0, 0, m_art_still);
+  }
+  else {
+    const QPixmap &l_source = artFor(width() * devicePixelRatioF() * l_zoom);
+    const qreal f = l_source.width() / 520.0;
+    const QRectF l_view(ART_FLASH.x() * (1 - 1 / l_zoom), ART_FLASH.y() * (1 - 1 / l_zoom),
+                        520 / l_zoom, ART_HEIGHT / l_zoom);
+    p.drawPixmap(l_target, l_source,
+                 QRectF(l_view.x() * f, l_view.y() * f, l_view.width() * f, l_view.height() * f));
+  }
+  p.setOpacity(1);
+
+  // The bottom edge of the art always fades into the background
+  QColor l_clear = ART_BACKGROUND;
+  l_clear.setAlpha(0);
+  QLinearGradient l_feather(0, 630 * k, 0, 730 * k);
+  l_feather.setColorAt(0, l_clear);
+  l_feather.setColorAt(1, ART_BACKGROUND);
+  p.fillRect(QRectF(0, 630 * k, width(), height() - 630 * k), l_feather);
+
+  // Darkening behind the title and the buttons
+  QColor l_dark = ART_BACKGROUND;
+  l_dark.setAlpha(244);
+  QLinearGradient l_bottom(0, 420 * k, 0, 730 * k);
+  l_bottom.setColorAt(0, l_clear);
+  l_bottom.setColorAt(0.74, l_dark);
+  l_bottom.setColorAt(1, ART_BACKGROUND);
+  p.setOpacity(l_shade);
+  p.fillRect(QRectF(0, 420 * k, width(), height() - 420 * k), l_bottom);
+
+  p.setOpacity(l_title);
+  p.drawPixmap(QRectF(m_title_rect).translated(0, l_rise * k), m_art_title,
+               QRectF(m_art_title.rect()));
+
+  QFont l_font = font();
+  l_font.setPixelSize(10);
+  l_font.setBold(true);
+  p.setFont(l_font);
+  p.setPen(QColor(140, 146, 158));
+  p.drawText(QRect(0, height() - 20, width() - 10, 18), Qt::AlignRight | Qt::AlignVCenter,
+             tr("Art by @marilithcribaum"));
+  p.setOpacity(1);
+
+  if (l_flash > 0) {
+    p.save();
+    p.translate(ART_FLASH * k);
+    p.scale(0.55, 1);
+    const qreal r = l_radius * 1.5 * k;
+    QRadialGradient l_light(0, 0, r);
+    l_light.setColorAt(0, QColor(255, 255, 255, qRound(255 * l_flash)));
+    l_light.setColorAt(0.35, QColor(255, 255, 255, qRound(215 * l_flash)));
+    l_light.setColorAt(1, QColor(255, 255, 255, 0));
+    p.setPen(Qt::NoPen);
+    p.setBrush(l_light);
+    p.drawEllipse(QPointF(0, 0), r, r);
+    p.restore();
+  }
+}
+
+void UltaLobbyPanel::showEvent(QShowEvent *event)
+{
+  QWidget::showEvent(event);
+  // Only the first time the client opens, not after leaving a server
+  static bool s_played = false;
+  if (hasArt() && !s_played) {
+    s_played = true;
+    startIntro();
+  }
+}
+
+void UltaLobbyPanel::startIntro()
+{
+  m_intro_ms = 0;
+  setControlsOpacity(0);
+  m_intro_shield = new QWidget(this);
+  m_intro_shield->setGeometry(rect());
+  m_intro_shield->installEventFilter(this);
+  m_intro_shield->show();
+  m_intro_shield->raise();
+  m_intro_timer = new QTimer(this);
+  m_intro_timer->setTimerType(Qt::PreciseTimer);
+  connect(m_intro_timer, &QTimer::timeout, this, &UltaLobbyPanel::stepIntro);
+  m_intro_clock.start();
+  m_intro_timer->start(16);
+}
+
+void UltaLobbyPanel::stepIntro()
+{
+  // Timed by the clock, a slow computer skips frames
+  m_intro_ms = static_cast<int>(m_intro_clock.elapsed());
+  if (m_intro_ms >= INTRO_END) {
+    finishIntro();
+    return;
+  }
+  if (m_intro_ms > INTRO_REVEAL)
+    setControlsOpacity(smooth_step((m_intro_ms - INTRO_REVEAL) / qreal(INTRO_END - INTRO_REVEAL)));
+  update();
+}
+
+void UltaLobbyPanel::finishIntro()
+{
+  if (m_intro_ms < 0)
+    return;
+  m_intro_ms = -1;
+  m_intro_timer->stop();
+  m_intro_timer->deleteLater();
+  m_intro_timer = nullptr;
+  m_intro_shield->hide();
+  m_intro_shield->deleteLater();
+  m_intro_shield = nullptr;
+  setControlsOpacity(1);
+  update();
+}
+
+void UltaLobbyPanel::setControlsOpacity(qreal p_opacity)
+{
+  const QList<QWidget *> l_controls{m_join,  m_status,  m_version, m_check, m_refresh,
+                                    m_options, m_demos, m_about,   m_quit,  m_update_card};
+  for (QWidget *i_widget : l_controls) {
+    if (p_opacity >= 1) {
+      i_widget->setGraphicsEffect(nullptr);
+      continue;
+    }
+    auto *l_effect = qobject_cast<QGraphicsOpacityEffect *>(i_widget->graphicsEffect());
+    if (!l_effect) {
+      l_effect = new QGraphicsOpacityEffect(i_widget);
+      i_widget->setGraphicsEffect(l_effect);
+    }
+    l_effect->setOpacity(p_opacity);
+  }
+}
+
+bool UltaLobbyPanel::eventFilter(QObject *object, QEvent *event)
+{
+  if (object == m_intro_shield && event->type() == QEvent::MouseButtonRelease) {
+    finishIntro();
+    return true;
+  }
+  return QWidget::eventFilter(object, event);
 }
