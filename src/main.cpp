@@ -79,6 +79,12 @@ int main(int argc, char *argv[])
 {
   qSetMessagePattern("%{type}: %{if-category}%{category}: %{endif}%{message}");
 
+#if defined(Q_OS_WIN) && QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+  // Themes are laid out for 96 DPI. Without this the Windows display scaling
+  // makes the text larger but not the boxes around it
+  qputenv("QT_FONT_DPI", "96");
+#endif
+
   const int l_ui_scale = early_ui_scale(argc, argv);
   if (l_ui_scale != 100) {
     qputenv("QT_SCALE_FACTOR", QByteArray::number(l_ui_scale / 100.0, 'f', 2));
