@@ -100,7 +100,7 @@ void Lobby::build_ulta_panel()
   setMinimumSize(380, 480);
   resize(520, 620);
   m_ulta_panel = new UltaLobbyPanel(UltaLock::name(), this);
-  m_ulta_panel->setVersion(tr("Version %1").arg(ulta_client_version()));
+  m_ulta_panel->setVersion(tr("Version %1").arg(ulta_version_label()));
   if (m_ulta_panel->hasArt()) {
     // The art keeps its shape, the window shrinks on a screen too short for it
     QSize l_size = UltaLobbyPanel::artSize();
@@ -567,6 +567,17 @@ void Lobby::on_about_clicked()
          "The Attorney Online client for the ULTA community."
          "<p><b>Project lead:</b><br>"
          "Shadow (Discord: sn9p)"
+         "<p><b>ULTA AO2 client testers:</b><br>"
+         "Marilith Cribaum (Discord: marilithcribaum01)<br>"
+         "Blade (Discord: bladetastic)<br>"
+         "Michael Notback (Discord: michael_notback)<br>"
+         "Walter Trite (Discord: phoenix_trite)<br>"
+         "Oi Susy! (Discord: oisusy)<br>"
+         "DMercury (Discord: danielmercury)<br>"
+         "T. Maya (Discord: notbutz9737)<br>"
+         "Random (Discord: alexstartgame)<br>"
+         "Marq (Discord: marqu_ee)<br>"
+         "Allora (Discord: allora)"
          "<p><b>Source code:</b><br>"
          "Client: <a href='https://github.com/ULTA-AO/ulta-client'>"
          "https://github.com/ULTA-AO/ulta-client</a><br>"
@@ -615,7 +626,7 @@ void Lobby::on_about_clicked()
          "<p>Based on <a href='https://github.com/AttorneyOnline/AO2-Client'>"
          "Attorney Online</a> version %3.<br>"
          "Running on Qt version %2 with the BASS audio engine.")
-          .arg(ulta_client_version())
+          .arg(ulta_version_label())
           .arg(QLatin1String(QT_VERSION_STR))
           .arg(ao_app->get_version_string());
   // Scrollable and limited to the screen height, the credits list is long

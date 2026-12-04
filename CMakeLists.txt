@@ -68,6 +68,9 @@ if(APPLE AND ULTA_DISCORD_DIR)
 endif()
 
 target_compile_definitions(Attorney_Online PRIVATE ULTA_CLIENT_VERSION="${ULTA_VERSION}")
+# Word shown after the version number, for example Stable. Empty = number only
+set(ULTA_CHANNEL "" CACHE STRING "ULTA AO release label")
+target_compile_definitions(Attorney_Online PRIVATE ULTA_CHANNEL_NAME="${ULTA_CHANNEL}")
 
 # ULTA: locked-server build (see include/ulta_lock.h). Empty = open dev client.
 set(ULTA_LOCKED_SERVER "" CACHE STRING "Lock the client to this server, host:port (TCP)")

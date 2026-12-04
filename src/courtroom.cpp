@@ -2173,6 +2173,30 @@ void Courtroom::enter_courtroom()
   // ui_server_chatlog->setHtml(ui_server_chatlog->toHtml());
 }
 
+// Song names as shown to the player, from ulta/base/music_names.txt ("written=shown"
+// per line). Only the text on screen changes, the file names stay as they are
+static QString shown_song_name(QString p_name)
+{
+  static const QVector<QPair<QString, QString>> s_names = [] {
+    QVector<QPair<QString, QString>> l_names;
+    QFile l_file(get_ulta_builtin_path() + "music_names.txt");
+    if (l_file.open(QIODevice::ReadOnly)) {
+      const QStringList l_lines = QString::fromUtf8(l_file.readAll()).split('\n');
+      for (const QString &i_line : l_lines) {
+        const QString l_line = i_line.trimmed();
+        const int l_equals = l_line.indexOf('=');
+        if (l_line.startsWith('#') || l_equals <= 0)
+          continue;
+        l_names.append({l_line.left(l_equals).trimmed(), l_line.mid(l_equals + 1).trimmed()});
+      }
+    }
+    return l_names;
+  }();
+  for (const auto &i_name : s_names)
+    p_name.replace(i_name.first, i_name.second, Qt::CaseInsensitive); // streamed names are lowercase
+  return p_name;
+}
+
 // Todo: multithread this due to some servers having large as hell music list
 // Colors one song row: the playing song gets its own color, the others the
 // found/missing colors.
@@ -2292,7 +2316,8 @@ void Courtroom::list_music()
       treeItem = new QTreeWidgetItem(parent);
     else
       treeItem = new QTreeWidgetItem(ui_music_list);
-    treeItem->setText(0, i_song_listname);
+    // A category has no file ending and keeps its name as it is
+    treeItem->setText(0, i_song_listname == i_song ? i_song_listname : shown_song_name(i_song_listname));
     treeItem->setText(1, i_song);
 
     QString song_path = ao_app->get_real_path(ao_app->get_music_path(i_song));
@@ -4270,6 +4295,9 @@ void Courtroom::log_ic_text(QString p_name, QString p_showname,
 void Courtroom::append_ic_text(QString p_text, QString p_name, QString p_action,
                                int color, bool selfname, QDateTime timestamp, bool ghost)
 {
+  if (p_action == tr("has played a song"))
+    p_text = shown_song_name(p_text);
+
   QColor chatlog_color = ao_app->get_color("ic_chatlog_color", "courtroom_fonts.ini");
   QTextCharFormat bold;
   QTextCharFormat normal;
@@ -5073,7 +5101,7 @@ void Courtroom::handle_song(QStringList *p_contents)
     if (music_player->music_watcher.isRunning()) {
         music_player->music_watcher.cancel();
     }
-    ui_music_name->setText(tr("[LOADING] %1").arg(f_song_clear));
+    ui_music_name->setText(tr("[LOADING] %1").arg(shown_song_name(f_song_clear)));
     m_playing_song = is_stop ? QString() : song_key;
     update_playing_song_highlight();
   }
@@ -5091,7 +5119,7 @@ void Courtroom::update_ui_music_name()
     QString result = music_player->music_watcher.result();
     if (result.isEmpty())
       return;
-    ui_music_name->setText(result);
+    ui_music_name->setText(shown_song_name(result));
 }
 
 void Courtroom::wtce_finished()
@@ -5497,6 +5525,9 @@ void Courtroom::on_music_search_edited(QString p_text)
       // Search in metadata
       QList<QTreeWidgetItem *> clist = ui_music_list->findItems(
           ui_music_search->text(), Qt::MatchContains | Qt::MatchRecursive, 1);
+      // Also by the name on screen, which may be written with accents
+      clist += ui_music_list->findItems(
+          ui_music_search->text(), Qt::MatchContains | Qt::MatchRecursive, 0);
       foreach (QTreeWidgetItem *item, clist) {
         if (item->parent() != nullptr) // So the category shows up too
           item->parent()->setHidden(false);
