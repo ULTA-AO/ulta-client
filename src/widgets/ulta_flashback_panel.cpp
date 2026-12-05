@@ -41,6 +41,8 @@ UltaFlashbackPanel::UltaFlashbackPanel(QWidget *parent)
   m_look = new QComboBox(this);
   m_look->addItem(tr("Sepia"), "s");
   m_look->addItem(tr("Black & white"), "b");
+  // The open list is no wider than the box, and the Mac check mark takes room too
+  m_look->setMinimumWidth(m_look->fontMetrics().horizontalAdvance(m_look->itemText(1)) + 70);
   layout->addWidget(m_look, 1, 1);
 
   m_hold = new QCheckBox(tr("Hold until I end it"), this);

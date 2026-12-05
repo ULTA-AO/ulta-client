@@ -2204,7 +2204,7 @@ void Courtroom::apply_song_colors(QTreeWidgetItem *item)
 {
   const QString file = "courtroom_design.ini";
   const QString song = item->text(1);
-  if (song.isEmpty() || item->text(0) == song) // a category, not a song
+  if (song.isEmpty() || item->text(0) == shown_song_name(song)) // a category, not a song
     return;
   if (song == m_playing_song) {
     QColor color(45, 110, 200); // default for themes that don't set one
@@ -2316,8 +2316,7 @@ void Courtroom::list_music()
       treeItem = new QTreeWidgetItem(parent);
     else
       treeItem = new QTreeWidgetItem(ui_music_list);
-    // A category has no file ending and keeps its name as it is
-    treeItem->setText(0, i_song_listname == i_song ? i_song_listname : shown_song_name(i_song_listname));
+    treeItem->setText(0, shown_song_name(i_song_listname));
     treeItem->setText(1, i_song);
 
     QString song_path = ao_app->get_real_path(ao_app->get_music_path(i_song));
