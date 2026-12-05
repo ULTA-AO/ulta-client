@@ -229,6 +229,7 @@ void AOOptionsDialog::savePressed()
 {
   bool l_reload_theme_required = (ui_theme_combobox->currentText() != Options::getInstance().theme());
   const int l_old_scale = Options::getInstance().uiScale();
+  const bool l_old_vp_chatbox = Options::getInstance().chatboxInViewport();
   const bool l_old_crisp = Options::getInstance().crispEmotes();
   const int l_old_sharpen = Options::getInstance().emoteSharpen();
   const bool l_audio_changed =
@@ -249,6 +250,9 @@ void AOOptionsDialog::savePressed()
     QMessageBox::information(this, tr("UI scale"),
                              tr("Restart ULTA AO to apply the new UI scale."));
   }
+  // The viewport chatbox comes with its own layout
+  if (Options::getInstance().chatboxInViewport() != l_old_vp_chatbox)
+    l_reload_theme_required = true;
   if (l_reload_theme_required) {
     emit reloadThemeRequest();
   }
@@ -266,11 +270,13 @@ void AOOptionsDialog::buttonClicked(QAbstractButton *button)
       // Destructive operation.
       const QString l_old_theme = Options::getInstance().theme();
       const QString l_old_subtheme = Options::getInstance().subTheme();
+      const bool l_old_vp_chatbox = Options::getInstance().chatboxInViewport();
       Options::getInstance().clearConfig();
       updateValues();
       // The theme on screen must follow the restored one, or the two get mixed
       if (l_old_theme != Options::getInstance().theme() ||
-          l_old_subtheme != Options::getInstance().subTheme())
+          l_old_subtheme != Options::getInstance().subTheme() ||
+          l_old_vp_chatbox != Options::getInstance().chatboxInViewport())
         emit reloadThemeRequest();
     }
   }
@@ -445,6 +451,7 @@ void AOOptionsDialog::setupUI()
   FROM_UI(QCheckBox, continuous_cb)
   FROM_UI(QCheckBox, category_stop_cb)
   FROM_UI(QCheckBox, sfx_on_idle_cb)
+  FROM_UI(QCheckBox, vp_chatbox_cb)
   FROM_UI(QCheckBox, evidence_double_click_cb)
 
   registerOption<QCheckBox, bool>("animated_theme_cb",
@@ -517,6 +524,9 @@ void AOOptionsDialog::setupUI()
   registerOption<QCheckBox, bool>("sfx_on_idle_cb",
                                   &Options::playSelectedSFXOnIdle,
                                   &Options::setPlaySelectedSFXOnIdle);
+  registerOption<QCheckBox, bool>("vp_chatbox_cb",
+                                  &Options::chatboxInViewport,
+                                  &Options::setChatboxInViewport);
   registerOption<QCheckBox, bool>("evidence_double_click_cb",
                                   &Options::evidenceDoubleClickEdit,
                                   &Options::setEvidenceDoubleClickEdit);

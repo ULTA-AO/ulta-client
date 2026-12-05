@@ -78,6 +78,7 @@ private:
   QCheckBox *ui_continuous_cb;
   QCheckBox *ui_category_stop_cb;
   QCheckBox *ui_sfx_on_idle_cb;
+  QCheckBox *ui_vp_chatbox_cb;
 
   // The callwords tab
   QPlainTextEdit *ui_callwords_textbox;

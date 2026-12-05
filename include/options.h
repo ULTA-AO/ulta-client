@@ -264,6 +264,10 @@ public:
   bool playSelectedSFXOnIdle() const;
   void setPlaySelectedSFXOnIdle(bool value);
 
+  // ULTA themes: draw the chatbox over the bottom of the viewport
+  bool chatboxInViewport() const;
+  void setChatboxInViewport(bool value);
+
   // Whether opening evidence requires a single or double click
   bool evidenceDoubleClickEdit() const;
   void setEvidenceDoubleClickEdit(bool value);

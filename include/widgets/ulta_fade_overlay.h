@@ -24,6 +24,7 @@ public:
   void fadeTo(qreal level, int msecs);
   // Stop and clear at once
   void clearNow();
+  bool isFading() const;
 
 protected:
   void paintEvent(QPaintEvent *event) override;

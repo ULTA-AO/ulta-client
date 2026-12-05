@@ -608,6 +608,10 @@ Courtroom::Courtroom(AOApplication *p_ao_app) : QMainWindow()
           {tr("Select"), 18, tr("Pointer over a selectable item.")},
           {tr("Checked"), 19, tr("Pointer over an item already checked.")},
           {tr("Choose"), 20, tr("The pointer chooses.")}}},
+        {tr("Clear"),
+         {{tr("Remove"), 1,
+           tr("Take the menu or pointer off the screen. It also goes when "
+              "someone else speaks.")}}},
     };
     int tools_row = 0;
     for (const ToolGroup &group : tool_groups) {
@@ -734,6 +738,8 @@ Courtroom::Courtroom(AOApplication *p_ao_app) : QMainWindow()
 
   connect(text_queue_timer, &QTimer::timeout, this,
           &Courtroom::chatmessage_dequeue);
+  m_fade_gate = new QTimer(this);
+  connect(m_fade_gate, &QTimer::timeout, this, &Courtroom::check_fade_line);
 
   m_wtce_timer = new QTimer(this);
   m_wtce_timer->setSingleShot(true);
@@ -1402,6 +1408,8 @@ void Courtroom::set_widgets()
   ui_pre->setToolTip(
       tr("Play a single-shot animation as defined by the emote when checked."));
 
+  // A narrower theme may have shortened the text, start from the full one
+  ui_immediate->setText(tr("Immediate"));
   ui_immediate->setToolTip(
       tr("If preanim is checked, display the input text immediately as the "
          "animation plays concurrently."));
@@ -1421,6 +1429,7 @@ void Courtroom::set_widgets()
 
 
   set_size_and_pos(ui_flip, "flip");
+  ui_flip->setText(tr("Flip"));
   ui_flip->setToolTip(tr("Mirror your character's emotes when checked."));
 
   set_size_and_pos(ui_additive, "additive");
@@ -1428,11 +1437,13 @@ void Courtroom::set_widgets()
       tr("Add text to your last spoken message when checked."));
 
   set_size_and_pos(ui_guard, "guard");
+  ui_guard->setText(tr("Guard"));
   ui_guard->setToolTip(
       tr("Do not listen to mod calls when checked, preventing them from "
          "playing sounds or focusing attention on the window."));
 
   set_size_and_pos(ui_showname_enable, "showname_enable");
+  ui_showname_enable->setText(tr("Shownames"));
   ui_showname_enable->setToolTip(
       tr("Display customized shownames for all users when checked."));
 
@@ -1938,6 +1949,7 @@ void Courtroom::set_background(QString p_background, bool display)
     ui_vp_chat_arrow->hide();
 
     // Clear the message queue
+    release_fade_line();
     text_queue_timer->stop();
     skip_chatmessage_queue();
 
@@ -2043,7 +2055,7 @@ void Courtroom::update_character(int p_cid, QString char_name, bool reset_emote)
 
   // If our cid changed or we're being told to reset
   if (newchar || reset_emote) {
-    current_emote_page = 0;
+    m_emote_first = 0;
     current_emote = 0;
   }
 
@@ -2119,6 +2131,7 @@ void Courtroom::update_character(int p_cid, QString char_name, bool reset_emote)
   }
   ui_char_select_background->hide();
   sync_narrator_panel(); // ULTA: the narrator panel returns with the scene
+  sync_flash_panel();
   ui_ic_chat_message->setEnabled(m_cid != -1);
   ui_ic_chat_message->setFocus();
   update_audio_volume();
@@ -2951,8 +2964,8 @@ void Courtroom::chatmessage_enqueue(QStringList p_contents)
 
   // Our settings disabled queue, or no message is being parsed right now and we're not waiting on one
   bool start_queue = Options::getInstance().textStayTime() <= 0 || (text_state >= 2 && !text_queue_timer->isActive());
-  // Objections also immediately play the message
-  if (is_objection) {
+  // Objections also immediately play the message, but wait for a fade like any other
+  if (is_objection && !m_fade_line) {
     m_wtce_busy = false;
     m_wtce_resume = false;
   }
@@ -2966,6 +2979,10 @@ void Courtroom::chatmessage_dequeue()
 {
   // Nothing to parse in the queue
   if (chatmessage_queue.isEmpty())
+    return;
+
+  // The shown line is still fading, check_fade_line() carries on afterwards
+  if (m_fade_line)
     return;
 
   // Stop the text queue timer
@@ -3020,10 +3037,25 @@ void Courtroom::unpack_chatmessage(QStringList p_contents)
     static const QRegularExpression fx_re("^[bw][oi]h?$");
     const int speaker_cid = m_chatmessage[CHAR_ID].toInt();
     const bool fx_token = fx_re.match(tool_token).hasMatch();
+    const QString char_fx = m_chatmessage[CHAR_FX];
+    if (ao_app->ulta_supported &&
+        ((m_narr_on && fx_token) || char_fx == "i" || char_fx == "o" ||
+         char_fx == "O"))
+      hold_for_fade();
+    // A scene tool belongs to whoever used it: it goes when someone else speaks, or when they
+    // speak without the narrator. An animation that ends blank is left to finish
+    if (ui_vp_tool_overlay->isVisible() &&
+        (speaker_cid != m_tool_overlay_owner || !m_narr_on) &&
+        !(m_tool_overlay_pre && m_tool_overlay_idle.endsWith("normal")))
+      clear_tool_overlay();
     if (m_narr_on && fx_token)
       apply_scene_fx(tool_token, speaker_cid);
-    else if (m_narr_on && tool_token.startsWith('t'))
+    else if (m_narr_on && tool_token == "t1")
+      clear_tool_overlay();
+    else if (m_narr_on && tool_token.startsWith('t')) {
+      m_tool_overlay_owner = speaker_cid;
       play_tool_overlay(tool_token.mid(1).toInt());
+    }
     else if (m_fade_on && !m_fade_hold && speaker_cid != m_fade_owner)
       clear_scene_fx();
     // A flashback ends when a different character speaks, unless it is held.
@@ -3826,6 +3858,13 @@ void Courtroom::initialize_chatbox()
   QString p_misc = ao_app->get_chat(customchar);
 
   set_size_and_pos(ui_vp_chatbox, "ao2_chatbox", p_misc);
+  // ULTA themes lay the chatbox over the bottom of the scene, whatever place a chat style asks for.
+  // Text and arrow are placed from the chatbox, so they follow it
+  if (ao_app->get_design_element("ulta_viewport_chatbox", "courtroom_design.ini") == "1") {
+    ui_vp_chatbox->move(
+        ui_viewport->x() + (ui_viewport->width() - ui_vp_chatbox->width()) / 2,
+        ui_viewport->y() + ui_viewport->height() - ui_vp_chatbox->height());
+  }
   set_size_and_pos(ui_vp_showname, "showname", p_misc);
   set_size_and_pos(ui_vp_message, "message", p_misc);
 
@@ -6447,7 +6486,7 @@ void Courtroom::parse_narration(const QString &raw, bool &on, QString &folder,
     return;
   QStringList name_parts = parts.mid(2);
   QString token;
-  static const QRegularExpression token_re("^([bw][oi]h?|t([2-9]|1[0-9]|20))$");
+  static const QRegularExpression token_re("^([bw][oi]h?|t([1-9]|1[0-9]|20))$");
   if (name_parts.size() >= 2 && token_re.match(name_parts.last()).hasMatch()) {
     token = name_parts.last();
     name_parts.removeLast();
@@ -6624,6 +6663,14 @@ bool Courtroom::eventFilter(QObject *watched, QEvent *event)
   if (ui_ic_chatlog && watched == ui_ic_chatlog->viewport() && event->type() == QEvent::Wheel &&
       (static_cast<QWheelEvent *>(event)->modifiers() & Qt::ControlModifier))
     return true;
+  // Wheel over the emote buttons, the gaps between them or the arrows
+  if (event->type() == QEvent::Wheel && ui_emotes &&
+      (watched == ui_emotes || watched->parent() == ui_emotes ||
+       watched == ui_emote_left || watched == ui_emote_right ||
+       watched == ui_emote_scroll)) {
+    wheel_emotes(static_cast<QWheelEvent *>(event)->angleDelta().y());
+    return true;
+  }
   return QMainWindow::eventFilter(watched, event);
 }
 
@@ -6812,10 +6859,14 @@ void Courtroom::raise_scene_fade()
 
 void Courtroom::sync_flash_panel()
 {
-  const bool in_scene = m_cid != -1 && ui_char_select_background->isHidden();
+  const bool select_closed =
+      ui_char_select_background && ui_char_select_background->isHidden();
+  const bool in_scene = m_cid != -1 && select_closed;
   const bool usable =
       ao_app->ulta_supported && ao_app->ulta_director && in_scene;
-  ui_ulta_flash->setVisible(ao_app->ulta_supported && ao_app->ulta_director);
+  // Never over the character select screen, the director rights can arrive while it is open
+  ui_ulta_flash->setVisible(ao_app->ulta_supported && ao_app->ulta_director &&
+                            select_closed);
   ui_flash_panel->setState(m_flash_on, m_flash_on && m_flash_owner == m_cid,
                            m_flash_hold);
   const bool visible = usable && ui_ulta_flash->isChecked();
@@ -7490,6 +7541,7 @@ void Courtroom::on_change_character_clicked()
   // Raised widgets (buttons, clocks, effects) must not show through the select screen
   ui_char_select_background->raise();
   sync_narrator_panel(); // ULTA: hide the narrator panel behind the select screen
+  sync_flash_panel();
   ui_find_bar->closeBar();
 }
 
@@ -7932,6 +7984,50 @@ void Courtroom::start_char_fx_out()
   a->setEasingCurve(QEasingCurve::InOutQuad);
   m_charfx_anim->addAnimation(a);
   m_charfx_anim->start();
+}
+
+void Courtroom::hold_for_fade()
+{
+  m_fade_line = true;
+  m_fade_since.start();
+  m_fade_settled.invalidate();
+  m_fade_gate->start(50);
+}
+
+void Courtroom::release_fade_line()
+{
+  m_fade_line = false;
+  m_fade_gate->stop();
+}
+
+void Courtroom::check_fade_line()
+{
+  const bool fading =
+      (m_charfx_anim &&
+       m_charfx_anim->state() == QAbstractAnimation::Running) ||
+      ui_vp_fade->isFading();
+  const bool done = text_state >= 2 && !m_charfx_out_pending && !fading;
+  // The time limit keeps a line that never finishes from blocking the chat
+  if (m_fade_since.elapsed() < 60000) {
+    if (!done) {
+      m_fade_settled.invalidate();
+      return;
+    }
+    if (!m_fade_settled.isValid())
+      m_fade_settled.start();
+    // Leave the result on screen for a moment
+    if (m_fade_settled.elapsed() <
+        qMax(600, Options::getInstance().textStayTime()))
+      return;
+  }
+  release_fade_line();
+  if (chatmessage_queue.isEmpty())
+    return;
+  chatmessage_dequeue();
+  // With the queue turned off nothing else would play the lines still waiting
+  if (Options::getInstance().textStayTime() <= 0 && !chatmessage_queue.isEmpty() &&
+      !m_fade_line)
+    hold_for_fade();
 }
 
 void Courtroom::apply_scene_state(const QString &fade, int owner, bool hold,

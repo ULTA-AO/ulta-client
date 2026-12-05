@@ -367,6 +367,7 @@ public:
   bool m_tool_overlay_pre = false; // the overlay is playing a one-shot animation
   QString m_tool_overlay_idle;     // idle image that follows it
   QString m_tool_overlay_char;
+  int m_tool_overlay_owner = -1; // char id of whoever used the tool
   bool m_flash_on = false;                  // a flashback look is active
   QString m_flash_look;                     // "s", "b" or "f"
   int m_flash_owner = -1;                   // character id that started it
@@ -383,6 +384,14 @@ public:
   void reset_char_fx();         // character fully visible again (start of every message)
   void start_char_fx_in();      // this message: character fades in
   void start_char_fx_out();     // text finished: character fades out
+  // A line with a fade holds the queue until its text and the fade are done
+  bool m_fade_line = false;
+  QTimer *m_fade_gate = nullptr;
+  QElapsedTimer m_fade_since;
+  QElapsedTimer m_fade_settled;
+  void hold_for_fade();
+  void release_fade_line();
+  void check_fade_line();
   void position_find_bar(); // keeps the log search bar over the IC log
   void sync_narrator_panel(); // show/hide the panel and fill it from the settings
   // Send a scene tool, an IC message that plays one of the narrator's emotes (1-based)
@@ -772,7 +781,13 @@ private:
   int button_width = 60;
   int button_height = 60;
 
-  int current_emote_page = 0;
+  int m_emote_first = 0; // number of the emote on the first button
+  // Themes with an emote_scrollbar key scroll the emotes row by row, others keep the arrows
+  QScrollBar *ui_emote_scroll;
+  bool m_emote_scrolls = false;
+  int m_emote_wheel = 0;
+  QElapsedTimer m_emote_wheel_since;
+  void wheel_emotes(int delta);
   int current_emote = 0;
   int emote_columns = 5;
   int emote_rows = 2;
@@ -981,7 +996,7 @@ private:
   void update_evidence_mode_label();
 
 
-  AOImage *ui_char_select_background;
+  AOImage *ui_char_select_background = nullptr; // built late in the constructor
 
   // pretty list of characters
   QTreeWidget *ui_char_list;

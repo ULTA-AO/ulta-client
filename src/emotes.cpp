@@ -13,6 +13,20 @@ void Courtroom::initialize_emotes()
   ui_emote_right = new AOButton(this, ao_app);
   ui_emote_right->setObjectName("ui_emote_right");
 
+  ui_emote_scroll = new QScrollBar(Qt::Vertical, this);
+  ui_emote_scroll->setObjectName("ui_emote_scroll");
+  ui_emote_scroll->setFocusPolicy(Qt::NoFocus);
+  ui_emote_scroll->hide();
+  connect(ui_emote_scroll, &QScrollBar::valueChanged, this, [this](int row) {
+    m_emote_first = row * emote_columns;
+    set_emote_page();
+  });
+
+  for (QWidget *w : {ui_emotes, static_cast<QWidget *>(ui_emote_left),
+                     static_cast<QWidget *>(ui_emote_right),
+                     static_cast<QWidget *>(ui_emote_scroll)})
+    w->installEventFilter(this);
+
   ui_emote_dropdown = new QComboBox(this);
   ui_emote_dropdown->setContextMenuPolicy(Qt::CustomContextMenu);
   ui_emote_dropdown->setObjectName("ui_emote_dropdown");
@@ -56,6 +70,14 @@ void Courtroom::refresh_emotes()
   set_size_and_pos(ui_emote_right, "emote_right");
   ui_emote_right->set_image("arrow_right");
 
+  const pos_size_type scroll_design = ao_app->get_element_dimensions(
+      "emote_scrollbar", "courtroom_design.ini");
+  m_emote_scrolls = scroll_design.width > 0 && scroll_design.height > 0;
+  if (m_emote_scrolls)
+    set_size_and_pos(ui_emote_scroll, "emote_scrollbar");
+  else
+    ui_emote_scroll->hide();
+
   QPoint f_spacing = ao_app->get_button_spacing("emote_button_spacing",
                                                 "courtroom_design.ini");
   QPoint p_point =
@@ -90,6 +112,7 @@ void Courtroom::refresh_emotes()
     AOEmoteButton *f_emote = new AOEmoteButton(ui_emotes, ao_app, x_pos, y_pos,
                                                button_width, button_height);
     f_emote->set_selected_image(selected_image);
+    f_emote->installEventFilter(this); // wheel paging
     ui_emote_list.append(f_emote);
 
     f_emote->set_id(n);
@@ -127,29 +150,37 @@ void Courtroom::set_emote_page()
     i_button->hide();
   }
 
-  int total_pages = total_emotes / max_emotes_on_page;
-  int emotes_on_page = 0;
+  if (max_emotes_on_page <= 0)
+    return;
 
-  if (total_emotes % max_emotes_on_page != 0) {
-    ++total_pages;
-    // i. e. not on the last page
-    if (total_pages > current_emote_page + 1)
-      emotes_on_page = max_emotes_on_page;
-    else
-      emotes_on_page = total_emotes % max_emotes_on_page;
+  // The first row shown, kept inside the list. Arrow themes stay on whole pages
+  const int total_rows = (total_emotes + emote_columns - 1) / emote_columns;
+  const int last_row =
+      m_emote_scrolls ? qMax(0, total_rows - emote_rows)
+                      : qMax(0, (total_rows - 1) / emote_rows * emote_rows);
+  int row = qBound(0, m_emote_first / emote_columns, last_row);
+  if (!m_emote_scrolls)
+    row -= row % emote_rows;
+  m_emote_first = row * emote_columns;
+
+  if (m_emote_scrolls) {
+    const QSignalBlocker blocker(ui_emote_scroll);
+    ui_emote_scroll->setRange(0, last_row);
+    ui_emote_scroll->setPageStep(emote_rows);
+    ui_emote_scroll->setValue(row);
+    ui_emote_scroll->setVisible(last_row > 0);
   }
-  else
-    emotes_on_page = max_emotes_on_page;
+  else {
+    ui_emote_left->setVisible(row > 0);
+    ui_emote_right->setVisible(row < last_row);
+  }
 
-  if (total_pages > current_emote_page + 1)
-    ui_emote_right->show();
-
-  if (current_emote_page > 0)
-    ui_emote_left->show();
+  const int emotes_on_page =
+      qMin(max_emotes_on_page, total_emotes - m_emote_first);
 
   for (int n_emote = 0;
        n_emote < emotes_on_page && n_emote < ui_emote_list.size(); ++n_emote) {
-    int n_real_emote = n_emote + current_emote_page * max_emotes_on_page;
+    int n_real_emote = n_emote + m_emote_first;
     AOEmoteButton *f_emote = ui_emote_list.at(n_emote);
 
     if (n_real_emote == current_emote)
@@ -183,11 +214,11 @@ void Courtroom::set_emote_dropdown()
 
 void Courtroom::select_emote(int p_id)
 {
-  int min = current_emote_page * max_emotes_on_page;
-  int max = (max_emotes_on_page - 1) + current_emote_page * max_emotes_on_page;
+  int min = m_emote_first;
+  int max = m_emote_first + max_emotes_on_page - 1;
 
   if (current_emote >= min && current_emote <= max)
-    ui_emote_list.at(current_emote % max_emotes_on_page)
+    ui_emote_list.at(current_emote - m_emote_first)
         ->set_char_image(current_char, current_emote, false);
 
   int old_emote = current_emote;
@@ -195,7 +226,7 @@ void Courtroom::select_emote(int p_id)
   current_emote = p_id;
 
   if (current_emote >= min && current_emote <= max)
-    ui_emote_list.at(current_emote % max_emotes_on_page)
+    ui_emote_list.at(current_emote - m_emote_first)
         ->set_char_image(current_char, current_emote, true);
 
   int emote_mod = ao_app->get_emote_mod(current_char, current_emote);
@@ -234,7 +265,7 @@ void Courtroom::update_emote_preview() {
 
 void Courtroom::on_emote_clicked(int p_id)
 {
-  select_emote(p_id + max_emotes_on_page * current_emote_page);
+  select_emote(p_id + m_emote_first);
 }
 
 void Courtroom::show_emote_menu(const QPoint &pos)
@@ -243,9 +274,9 @@ void Courtroom::show_emote_menu(const QPoint &pos)
   int id = current_emote;
   if (qobject_cast<AOEmoteButton*>(button)) {
     AOEmoteButton* emote_button = qobject_cast<AOEmoteButton*>(sender());
-    id = emote_button->get_id();
+    id = emote_button->get_id() + m_emote_first;
   }
-  int emote_num = id + max_emotes_on_page * current_emote_page;
+  int emote_num = id;
   emote_menu->clear();
   emote_menu->setDefaultAction(emote_menu->addAction("Preview Selected", this, [=]{
     emote_preview->show();
@@ -284,9 +315,38 @@ void Courtroom::preview_emote(QString f_emote)
   emote_preview->play(f_emote, current_char, ui_flip->isChecked(), ui_pair_offset_spinbox->value(), ui_pair_vert_offset_spinbox->value());
 }
 
+void Courtroom::wheel_emotes(int delta)
+{
+  if (m_cid == -1 || delta == 0)
+    return;
+  if ((delta > 0) != (m_emote_wheel > 0))
+    m_emote_wheel = 0;
+  // Trackpads send many small steps, add them up to whole wheel notches
+  m_emote_wheel += delta;
+  const int notches = m_emote_wheel / 120;
+  if (notches == 0)
+    return;
+  m_emote_wheel -= notches * 120;
+  if (m_emote_scrolls) {
+    ui_emote_scroll->setValue(ui_emote_scroll->value() - notches);
+    return;
+  }
+  // Arrow themes turn one page at a time, a swipe should not race through them
+  if (m_emote_wheel_since.isValid() && m_emote_wheel_since.elapsed() < 120)
+    return;
+  // The arrows are only shown when there is a page that way
+  if (notches > 0 && !ui_emote_left->isHidden())
+    on_emote_left_clicked();
+  else if (notches < 0 && !ui_emote_right->isHidden())
+    on_emote_right_clicked();
+  else
+    return;
+  m_emote_wheel_since.start();
+}
+
 void Courtroom::on_emote_left_clicked()
 {
-  --current_emote_page;
+  m_emote_first -= max_emotes_on_page;
 
   set_emote_page();
 
@@ -295,7 +355,7 @@ void Courtroom::on_emote_left_clicked()
 
 void Courtroom::on_emote_right_clicked()
 {
-  ++current_emote_page;
+  m_emote_first += max_emotes_on_page;
 
   set_emote_page();
 

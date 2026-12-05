@@ -584,12 +584,22 @@ void Options::setPlayerCountOptout(bool value)
 
 bool Options::playSelectedSFXOnIdle() const
 {
-  return config.value("sfx_on_idle", false).toBool();
+  return config.value("sfx_on_idle", true).toBool();
 }
 
 void Options::setPlaySelectedSFXOnIdle(bool value)
 {
   config.setValue("sfx_on_idle", value);
+}
+
+bool Options::chatboxInViewport() const
+{
+  return config.value("ulta_chatbox_in_viewport", true).toBool();
+}
+
+void Options::setChatboxInViewport(bool value)
+{
+  config.setValue("ulta_chatbox_in_viewport", value);
 }
 
 bool Options::evidenceDoubleClickEdit() const

@@ -59,9 +59,7 @@ static int early_ui_scale(int argc, char *argv[])
 #if defined(__APPLE__)
   QString base = exe_dir + "/../../../base/";
 #else
-  QString base = exe_dir + "/base/";
-  if (!QDir(base).exists() && QDir(exe_dir + "/../base/").exists())
-    base = QDir::cleanPath(exe_dir + "/../base") + "/";
+  const QString base = pick_base_path(exe_dir);
 #endif
   QSettings settings(base + "ulta_config.ini", QSettings::IniFormat);
   int percent = settings.value("ui_scale", 100).toInt();

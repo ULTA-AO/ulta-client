@@ -118,6 +118,7 @@ void Courtroom::set_char_select()
 void Courtroom::set_char_select_page()
 {
   ui_char_select_background->show();
+  sync_flash_panel(); // ULTA: no flashback button on this screen
 
   ui_char_select_left->hide();
   ui_char_select_right->hide();

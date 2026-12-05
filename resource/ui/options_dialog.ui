@@ -62,6 +62,23 @@
              </property>
             </widget>
            </item>
+           <item row="32" column="0">
+            <widget class="QLabel" name="vp_chatbox_lbl">
+             <property name="toolTip">
+              <string>ULTA themes only. On: the chatbox sits over the scene, with the emotes under it and a longer IC log. Off: the chatbox sits below the scene.</string>
+             </property>
+             <property name="text">
+              <string>Chatbox in Viewport:</string>
+             </property>
+            </widget>
+           </item>
+           <item row="32" column="1">
+            <widget class="QCheckBox" name="vp_chatbox_cb">
+             <property name="text">
+              <string/>
+             </property>
+            </widget>
+           </item>
            <item row="30" column="1">
             <widget class="QCheckBox" name="sfx_on_idle_cb">
              <property name="text">

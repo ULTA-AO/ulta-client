@@ -157,6 +157,9 @@ QVector<VPath> AOApplication::get_asset_paths(QString p_element, QString p_theme
       pathlist += get_theme_path("misc/" + p_misc + "/" + p_element, p_theme + "/" + p_subtheme); // Subtheme misc path
     if (p_misc != "" && p_theme != "")
       pathlist += get_theme_path("misc/" + p_misc + "/" + p_element, p_theme); // Theme misc path
+    // ULTA themes keep the layout with the chatbox below the scene in their classic folder
+    if (p_theme.startsWith("ULTA") && !Options::getInstance().chatboxInViewport())
+      pathlist += get_theme_path(p_element, p_theme + "/classic");
     if (p_theme != "" && p_subtheme != "")
       pathlist += get_theme_path(p_element, p_theme + "/" + p_subtheme); // Subtheme path
     if (p_misc != "")

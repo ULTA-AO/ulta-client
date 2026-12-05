@@ -44,6 +44,11 @@ void UltaFadeOverlay::clearNow()
   setFadeLevel(0.0);
 }
 
+bool UltaFadeOverlay::isFading() const
+{
+  return m_anim->state() == QAbstractAnimation::Running;
+}
+
 void UltaFadeOverlay::paintEvent(QPaintEvent *)
 {
   if (m_level <= 0.0)
