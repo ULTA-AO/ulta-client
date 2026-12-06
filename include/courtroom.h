@@ -998,6 +998,16 @@ private:
 
   AOImage *ui_char_select_background = nullptr; // built late in the constructor
 
+  // ULTA themes with the chatbox on the scene: it steps aside for shouts and verdict signs, and
+  // a name without a plate in the chat art gets a backing of its own
+  bool chatbox_on_scene();
+  void hide_chatbox_for_sign();
+  void restore_chatbox_after_sign();
+  void update_name_backing();
+  bool m_sign_hid_box = false;
+  bool m_sign_hid_arrow = false;
+  QFrame *ui_vp_name_backing = nullptr;
+
   // pretty list of characters
   QTreeWidget *ui_char_list;
 

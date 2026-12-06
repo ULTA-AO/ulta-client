@@ -745,6 +745,7 @@ Courtroom::Courtroom(AOApplication *p_ao_app) : QMainWindow()
   m_wtce_timer->setSingleShot(true);
   connect(m_wtce_timer, &QTimer::timeout, this, &Courtroom::wtce_finished);
   connect(ui_vp_wtce, &AOLayer::done, this, &Courtroom::wtce_finished);
+  connect(ui_vp_wtce, &AOLayer::done, this, &Courtroom::restore_chatbox_after_sign);
 
   connect(sfx_delay_timer, &QTimer::timeout, this, &Courtroom::play_sfx);
 
@@ -3078,6 +3079,7 @@ void Courtroom::unpack_chatmessage(QStringList p_contents)
   handle_callwords();
 
   // Reset the interface to make room for objection handling
+  m_sign_hid_box = false;
   ui_vp_chat_arrow->hide();
   text_state = 0;
   anim_state = 0;
@@ -3295,6 +3297,11 @@ bool Courtroom::handle_objection()
         ao_app->get_chat(style_char()));
     sfx_player->clear(); // Objection played! Cut all sfx.
     ui_vp_player_char->set_play_once(true);
+    // The box comes back when the text of this line starts
+    if (chatbox_on_scene()) {
+      hide_chatbox_for_sign();
+      m_sign_hid_box = false;
+    }
     return true;
   }
   if (m_chatmessage[EMOTE] != "")
@@ -3791,6 +3798,74 @@ void Courtroom::play_char_sfx(QString sfx_name)
   sfx_player->play(sfx_name);
 }
 
+bool Courtroom::chatbox_on_scene()
+{
+  return ao_app->get_design_element("ulta_viewport_chatbox",
+                                    "courtroom_design.ini") == "1";
+}
+
+void Courtroom::hide_chatbox_for_sign()
+{
+  if (!ui_vp_chatbox->isVisible())
+    return;
+  m_sign_hid_box = true;
+  m_sign_hid_arrow = ui_vp_chat_arrow->isVisible();
+  ui_vp_chatbox->hide();
+  ui_vp_message->hide();
+  ui_vp_chat_arrow->hide();
+}
+
+void Courtroom::restore_chatbox_after_sign()
+{
+  if (!m_sign_hid_box)
+    return;
+  m_sign_hid_box = false;
+  ui_vp_chatbox->show();
+  ui_vp_message->show();
+  if (m_sign_hid_arrow)
+    ui_vp_chat_arrow->show();
+}
+
+void Courtroom::update_name_backing()
+{
+  if (ui_vp_name_backing)
+    ui_vp_name_backing->hide();
+  const QString name = ui_vp_showname->text();
+  if (!chatbox_on_scene() || name.trimmed().isEmpty())
+    return;
+  // Art with a plate is opaque behind the name already
+  const QPixmap pm = ui_vp_chatbox->pixmap(Qt::ReturnByValue);
+  if (pm.isNull())
+    return;
+  const QImage img = pm.toImage();
+  const QRect label = ui_vp_showname->geometry();
+  const QPoint at = label.center();
+  const int x = qBound(0, at.x() * img.width() / qMax(1, ui_vp_chatbox->width()), img.width() - 1);
+  const int y = qBound(0, at.y() * img.height() / qMax(1, ui_vp_chatbox->height()), img.height() - 1);
+  if (qAlpha(img.pixel(x, y)) > 120)
+    return;
+  if (!ui_vp_name_backing) {
+    ui_vp_name_backing = new QFrame(ui_vp_chatbox);
+    ui_vp_name_backing->setObjectName("ui_vp_name_backing");
+  }
+  ui_vp_name_backing->setStyleSheet(
+      "QFrame#ui_vp_name_backing { background-color: rgba(8, 8, 10, 205);"
+      " border: 1px solid rgba(196, 198, 214, 210); border-radius: 5px; }");
+  const QFontMetrics fm(ui_vp_showname->font());
+  const int text_w = qMin(label.width(), fm.horizontalAdvance(name));
+  const int w = qMin(ui_vp_chatbox->width(), text_w + 24);
+  int left = label.x();
+  if (ui_vp_showname->alignment() & Qt::AlignHCenter)
+    left += (label.width() - text_w) / 2;
+  else if (ui_vp_showname->alignment() & Qt::AlignRight)
+    left += label.width() - text_w;
+  const int h = qMax(label.height(), fm.height() + 2);
+  ui_vp_name_backing->setGeometry(qBound(0, left - 12, ui_vp_chatbox->width() - w),
+                                  label.y() - 1, w, h);
+  ui_vp_name_backing->show();
+  ui_vp_name_backing->stackUnder(ui_vp_showname);
+}
+
 bool Courtroom::fit_showname_to_plate()
 {
   // The plate is the part of the chat art above the message panel. Find its
@@ -3953,6 +4028,8 @@ void Courtroom::initialize_chatbox()
       l_name_font.setPointSizeF(l_name_font.pointSizeF() - 0.5);
     ui_vp_showname->setFont(l_name_font);
   }
+
+  update_name_backing();
 
   // This should probably be called only if any change from the last chat
   // arrow was actually detected.
@@ -5231,6 +5308,8 @@ void Courtroom::handle_wtce(QString p_wtce, int variant)
   sfx_player->play(sfx_name);
   ui_vp_wtce->load_image(filename, "", bg_misc);
   ui_vp_wtce->set_play_once(true);
+  if (chatbox_on_scene())
+    hide_chatbox_for_sign();
 
   // Text waits until the testimony or cross examination sign is done
   if (p_wtce == "testimony2" || (p_wtce == "testimony1" && variant != 1)) {
