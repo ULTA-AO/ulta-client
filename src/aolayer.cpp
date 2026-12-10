@@ -1,5 +1,6 @@
 #include "aolayer.h"
 
+#include <QFileInfo>
 #include <QPainter>
 #include <QStyle>
 
@@ -81,7 +82,7 @@ QString AOLayer::find_image(QStringList p_list)
 QPixmap AOLayer::get_pixmap(QImage image)
 {
   QPixmap f_pixmap;
-  if (m_flipped)
+  if (m_flipped && !m_placeholder)
     f_pixmap = QPixmap::fromImage(image.mirrored(true, false));
   else
     f_pixmap = QPixmap::fromImage(image);
@@ -345,6 +346,7 @@ void AOLayer::start_playback(QString p_image)
 #ifdef DEBUG_MOVIE
   qDebug() << "[AOLayer::start_playback] Stretch:" << stretch << "Filename:" << p_image;
 #endif
+  m_placeholder = QFileInfo(p_image).completeBaseName() == "placeholder";
   m_reader.setFileName(p_image);
   last_max_frames = max_frames;
   max_frames = m_reader.imageCount();

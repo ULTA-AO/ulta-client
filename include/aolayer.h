@@ -139,6 +139,8 @@ protected:
   int speed = 100;
 
   bool m_flipped = false;
+  // The missing character image has text on it, so it is never mirrored
+  bool m_placeholder = false;
 
   int duration = 0;
 
