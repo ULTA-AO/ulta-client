@@ -13,6 +13,10 @@ The Attorney Online client for the ULTA community, based on [AO2-Client](https:/
 * Discord Rich Presence.
 * Automatic updates on Windows and macOS.
 * A native macOS build for Apple Silicon.
+* Testimony and cross examination signs show over whoever used them, and ending a testimony fades out and back.
+* Demo playback from the lobby.
+* A new title screen.
+* Emote icon options: crisp icons and a sharpening slider.
 
 ### Installing
 
@@ -35,7 +39,7 @@ cmake --build build -j8
 
 You also need the BASS audio libraries and headers from [un4seen.com](https://www.un4seen.com/), which are not included here. To build a client locked to one server, add `-DULTA_LOCKED_SERVER=<host>:<port>` and `-DULTA_LOCKED_NAME="<name>"`.
 
-The built-in effects and narrator content are not in this repository (see Credits). Without them the client still runs, it just lacks those extras.
+The built-in effects and narrator content are in `ulta-content/` (see Credits). To use them with your own build, copy `ulta-content/base` to `ulta/base` next to the client (on a Mac, `Contents/Resources/ulta/base` inside the app). Without them the client still runs, it just lacks those extras.
 
 ## Credits
 
@@ -45,6 +49,7 @@ The built-in effects and narrator content are not in this repository (see Credit
 * Narrator content compiled by Michael Notback (Discord: michael_notback).
 * ULTA logo and title art by Marilith Cribaum (Discord: marilithcribaum01).
 * Discord Rich Presence uses [discord-rpc](https://github.com/discord/discord-rpc) by Discord, Inc. (MIT).
+* Secure connections on Windows use OpenSSL 1.1.1 (OpenSSL license).
 
 ## License
 
