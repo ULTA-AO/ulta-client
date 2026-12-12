@@ -3784,6 +3784,10 @@ void Courtroom::do_effect(QString fx_path, QString fx_sound, QString p_char,
   if (!Options::getInstance().effectsEnabled()) {
     return;
   }
+  // The testimony end has the layer until it is done, a flash from a pre-anim would replace it
+  if (m_wtce_hold_all && fx_path != "testimonyend") {
+    return;
+  }
   ui_vp_effect->transform_mode = ao_app->get_scaling(
       ao_app->get_effect_property(fx_path, p_char, p_folder, "scaling"));
   ui_vp_effect->stretch =
@@ -6906,13 +6910,6 @@ void Courtroom::ulta_check_theme()
   box->open(); // does not block the packet handler that called us
 }
 
-void Courtroom::set_ulta_area(const QString &area, const QString &cms)
-{
-  ao_app->ulta_area_name = area;
-  ao_app->ulta_area_cms = (cms == "-") ? QString() : cms;
-  update_ulta_status();
-}
-
 bool Courtroom::eventFilter(QObject *watched, QEvent *event)
 {
   if (watched == ui_evidence &&
@@ -7840,6 +7837,10 @@ void Courtroom::on_reload_theme_clicked()
 
   // to update status on the background
   set_background(current_background, true);
+
+  // Move the chatbox to the new layout now, not at the next message
+  if (!m_chatmessage[CHAR_ID].isEmpty())
+    initialize_chatbox();
 }
 
 void Courtroom::on_back_to_lobby_clicked()

@@ -346,8 +346,6 @@ public:
   void save_ulta_narrator_settings();
   void update_narrator_button();
   void sync_ulta_director_ui();
-  // Area name and CMs from the server (ULD), shown in the status strip.
-  void set_ulta_area(const QString &area, const QString &cms);
   void update_ulta_status();
   // The Evidence button shows an "open" look while the evidence panel is open.
   void set_evidence_button_open(bool open);

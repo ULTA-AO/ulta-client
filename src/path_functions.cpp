@@ -389,9 +389,3 @@ QString AOApplication::get_real_path(const VPath &vpath,
   // File or directory not found
   return QString();
 }
-
-void AOApplication::invalidate_lookup_cache() {
-  asset_lookup_cache.clear();
-  dir_listing_cache.clear();
-  dir_listing_exist_cache.clear();
-}

@@ -231,6 +231,7 @@ void AOOptionsDialog::savePressed()
   const int l_old_scale = Options::getInstance().uiScale();
   const bool l_old_vp_chatbox = Options::getInstance().chatboxInViewport();
   const bool l_old_crisp = Options::getInstance().crispEmotes();
+  const QString l_old_settings_subtheme = Options::getInstance().settingsSubTheme();
   const int l_old_sharpen = Options::getInstance().emoteSharpen();
   const bool l_audio_changed =
       ui_audio_device_combobox->currentText() != Options::getInstance().audioOutputDevice();
@@ -250,8 +251,9 @@ void AOOptionsDialog::savePressed()
     QMessageBox::information(this, tr("UI scale"),
                              tr("Restart ULTA AO to apply the new UI scale."));
   }
-  // The viewport chatbox comes with its own layout
-  if (Options::getInstance().chatboxInViewport() != l_old_vp_chatbox)
+  // The subtheme and the viewport chatbox come with their own layout
+  if (Options::getInstance().settingsSubTheme() != l_old_settings_subtheme ||
+      Options::getInstance().chatboxInViewport() != l_old_vp_chatbox)
     l_reload_theme_required = true;
   if (l_reload_theme_required) {
     emit reloadThemeRequest();
