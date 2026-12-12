@@ -469,8 +469,12 @@ void AOApplication::server_packet_received(AOPacket *p_packet)
     if (courtroom_constructed) {
       if (f_contents.size() == 1)
         w_courtroom->handle_wtce(f_contents.at(0), 0);
-      else if (f_contents.size() >= 2)
+      else if (f_contents.size() == 2)
         w_courtroom->handle_wtce(f_contents.at(0), f_contents.at(1).toInt());
+      else
+        w_courtroom->queue_wtce(f_contents.at(0), f_contents.at(1).toInt(),
+                                f_contents.at(2).toInt(),
+                                f_contents.value(3) == "line");
     }
   }
   else if (header == "HP") {

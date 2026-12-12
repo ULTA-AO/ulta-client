@@ -325,6 +325,17 @@ public:
   // Message text waits while a testimony or cross examination sign plays
   bool m_wtce_busy = false;
   bool m_wtce_resume = false;
+  // Who used the sign playing now (-1 = unknown). Other speakers wait until it is done
+  int m_wtce_owner = -1;
+  bool m_wtce_queue_waiting = false;
+  bool m_wtce_hold_all = false; // the testimony end transition holds every line
+  int m_testimony_count = 0; // testimonies started, so an old end leaves a new label alone
+  void play_testimony_end();
+  // The last line of each character, to put them back on stage for a sign
+  QHash<int, QStringList> m_last_pose;
+  void queue_wtce(const QString &p_wtce, int variant, int p_char_id,
+                  bool line_follows = false);
+  QStringList m_next_sign; // a sign waiting for its user's line: type, variant, char id
   QTimer *m_wtce_timer = nullptr;
   void wtce_finished();
   int ulta_narrator_scene = 0; // 0 = over my character, 1 = alone
@@ -483,7 +494,7 @@ public:
 
   // plays the witness testimony or cross examination animation based on
   // argument
-  void handle_wtce(QString p_wtce, int variant);
+  void handle_wtce(QString p_wtce, int variant, int p_owner = -1);
 
   // sets the hp bar of defense(p_bar 1) or pro(p_bar 2)
   // state is an number between 0 and 10 inclusive

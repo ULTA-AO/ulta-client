@@ -1894,6 +1894,8 @@ void Courtroom::set_background(QString p_background, bool display)
     clear_flashback_local();
     m_charfx_gone.clear();
     m_charfx_away.clear();
+    m_last_pose.clear();
+    m_next_sign.clear();
     update_charfade_button();
   }
   ui_vp_testimony->stop();
@@ -2366,23 +2368,27 @@ void Courtroom::list_areas()
     i_area.append(area_list.at(n_area));
 
     if (ao_app->arup_supported) {
+      // Details arrive just after the names, leave them blank until then
+      const auto known = [](const QString &value) {
+        return value == "Unknown" ? QString() : value;
+      };
       i_area.append("\n  ");
 
-      i_area.append(arup_statuses.at(n_area));
+      i_area.append(known(arup_statuses.at(n_area)));
 
-      if (arup_cms.at(n_area) != "FREE") {
+      if (arup_cms.at(n_area) != "FREE" && !known(arup_cms.at(n_area)).isEmpty()) {
         i_area.append(" | CM: ");
         i_area.append(arup_cms.at(n_area));
       }
 
       i_area.append("\n  ");
 
-      if (arup_players.at(n_area) != -1) {
+      if (arup_players.at(n_area) != -1 && !known(arup_locks.at(n_area)).isEmpty()) {
         i_area.append(QString::number(arup_players.at(n_area)));
         i_area.append(" users | ");
       }
 
-      i_area.append(arup_locks.at(n_area));
+      i_area.append(known(arup_locks.at(n_area)));
     }
 
 
@@ -2896,6 +2902,7 @@ void Courtroom::chatmessage_enqueue(QStringList p_contents)
     return;
 
   // A narrated message is logged (and shown) under the narrator's name
+  bool narrated = false;
   if (ao_app->ulta_supported && p_contents.size() > NARRATION) {
     bool n_on = false;
     QString n_folder, n_name;
@@ -2903,12 +2910,28 @@ void Courtroom::chatmessage_enqueue(QStringList p_contents)
     parse_narration(p_contents[NARRATION], n_on, n_folder, n_scene, n_name);
     if (n_on)
       p_contents[SHOWNAME] = n_name;
+    narrated = n_on;
   }
 
   // Check the validity of the character ID we got
   int f_char_id = p_contents[CHAR_ID].toInt();
   if (f_char_id < -1 || f_char_id >= char_list.size())
     return;
+  if (f_char_id >= 0 && !narrated && p_contents.size() <= MS_MAXIMUM)
+    m_last_pose.insert(f_char_id, p_contents);
+
+  if (!m_next_sign.isEmpty() && m_next_sign.at(2).toInt() == f_char_id) {
+    if (mute_map.value(f_char_id)) {
+      handle_wtce(m_next_sign.at(0), m_next_sign.at(1).toInt(), f_char_id);
+    }
+    else {
+      while (p_contents.size() < MS_MAXIMUM)
+        p_contents.append("");
+      p_contents = p_contents.mid(0, MS_MAXIMUM);
+      p_contents << "ULTA-LINE-SIGN" << m_next_sign;
+    }
+    m_next_sign.clear();
+  }
 
   // We muted this char, gtfo
   if (mute_map.value(f_char_id))
@@ -2969,6 +2992,8 @@ void Courtroom::chatmessage_enqueue(QStringList p_contents)
   if (is_objection && !m_fade_line) {
     m_wtce_busy = false;
     m_wtce_resume = false;
+    m_wtce_queue_waiting = false;
+    m_wtce_hold_all = false;
   }
   if (start_queue || is_objection)
     chatmessage_dequeue(); // Process the message instantly
@@ -2986,9 +3011,24 @@ void Courtroom::chatmessage_dequeue()
   if (m_fade_line)
     return;
 
+  // A sign is playing: only the one who used it carries on, wtce_finished() releases the rest
+  if (m_wtce_busy &&
+      (m_wtce_hold_all ||
+       (m_wtce_owner >= 0 &&
+        chatmessage_queue.head().value(CHAR_ID).toInt() != m_wtce_owner))) {
+    m_wtce_queue_waiting = true;
+    return;
+  }
+
   // Stop the text queue timer
   if (text_queue_timer->isActive())
     text_queue_timer->stop();
+
+  if (chatmessage_queue.head().value(0) == "ULTA-END") {
+    chatmessage_queue.dequeue();
+    play_testimony_end();
+    return;
+  }
 
   unpack_chatmessage(chatmessage_queue.dequeue());
 }
@@ -2997,6 +3037,12 @@ void Courtroom::skip_chatmessage_queue()
 {
   while (!chatmessage_queue.isEmpty()) {
     QStringList p_contents = chatmessage_queue.dequeue();
+    // A skipped testimony end still takes its label down
+    if (p_contents.value(0) == "ULTA-END")
+      ui_vp_testimony->kill();
+    if (p_contents.value(MS_MAXIMUM) == "ULTA-SIGN" ||
+        p_contents.size() < MS_MINIMUM)
+      continue;
     // if the char ID matches our client's char ID (most likely, this is our message coming back to us)
     bool sender = Options::getInstance().desynchronisedLogsEnabled() || p_contents[CHAR_ID].toInt() == m_cid;
     log_chatmessage(p_contents[MESSAGE], p_contents[CHAR_ID].toInt(), p_contents[SHOWNAME], p_contents[CHAR_NAME], p_contents[OBJECTION_MOD], p_contents[EVIDENCE_ID].toInt(), p_contents[TEXT_COLOR].toInt(), DISPLAY_ONLY, sender, p_contents.value(PAL_OVERRIDES));
@@ -3005,6 +3051,22 @@ void Courtroom::skip_chatmessage_queue()
 
 void Courtroom::unpack_chatmessage(QStringList p_contents)
 {
+  // A sign put on the stage by queue_wtce(): the user's character with no text, then the sign
+  QString sign_type;
+  int sign_variant = 0;
+  int sign_owner = -1;
+  if (p_contents.size() > MS_MAXIMUM + 3 && p_contents.at(MS_MAXIMUM) == "ULTA-SIGN") {
+    sign_type = p_contents.at(MS_MAXIMUM + 1);
+    sign_variant = p_contents.at(MS_MAXIMUM + 2).toInt();
+    sign_owner = p_contents.at(MS_MAXIMUM + 3).toInt();
+  }
+  const bool stage_only = !sign_type.isEmpty();
+  if (p_contents.value(MS_MAXIMUM) == "ULTA-LINE-SIGN") {
+    // Started first, so the text of this line waits for it
+    handle_wtce(p_contents.value(MS_MAXIMUM + 1),
+                p_contents.value(MS_MAXIMUM + 2).toInt(),
+                p_contents.value(MS_MAXIMUM + 3).toInt());
+  }
   for (int n_string = 0; n_string < MS_MAXIMUM; ++n_string) {
     // Note that we have added stuff that vanilla clients and servers simply
     // won't send. So now, we have to check if the thing we want even exists
@@ -3057,10 +3119,10 @@ void Courtroom::unpack_chatmessage(QStringList p_contents)
       m_tool_overlay_owner = speaker_cid;
       play_tool_overlay(tool_token.mid(1).toInt());
     }
-    else if (m_fade_on && !m_fade_hold && speaker_cid != m_fade_owner)
+    else if (m_fade_on && !m_fade_hold && speaker_cid != m_fade_owner && !stage_only)
       clear_scene_fx();
     // A flashback ends when a different character speaks, unless it is held.
-    if (m_flash_on && !m_flash_hold && speaker_cid != m_flash_owner)
+    if (m_flash_on && !m_flash_hold && speaker_cid != m_flash_owner && !stage_only)
       clear_flashback_local();
   }
   // The narrator speaks, not the character. Pre-animation, zoom and sound stay the sender's own
@@ -3073,7 +3135,8 @@ void Courtroom::unpack_chatmessage(QStringList p_contents)
 
   // We have logs displaying as soon as we reach the message in our queue, which is a less confusing
   // but also less accurate experience for the user.
-  log_chatmessage(m_chatmessage[MESSAGE], m_chatmessage[CHAR_ID].toInt(), m_chatmessage[SHOWNAME], m_chatmessage[CHAR_NAME], m_chatmessage[OBJECTION_MOD], m_chatmessage[EVIDENCE_ID].toInt(), m_chatmessage[TEXT_COLOR].toInt(), DISPLAY_ONLY, sender, m_chatmessage[PAL_OVERRIDES]);
+  if (!stage_only)
+    log_chatmessage(m_chatmessage[MESSAGE], m_chatmessage[CHAR_ID].toInt(), m_chatmessage[SHOWNAME], m_chatmessage[CHAR_NAME], m_chatmessage[OBJECTION_MOD], m_chatmessage[EVIDENCE_ID].toInt(), m_chatmessage[TEXT_COLOR].toInt(), DISPLAY_ONLY, sender, m_chatmessage[PAL_OVERRIDES]);
 
   // Process the callwords for this message
   handle_callwords();
@@ -3091,6 +3154,8 @@ void Courtroom::unpack_chatmessage(QStringList p_contents)
   // display the character.
   if (!handle_objection())
     handle_ic_message();
+  if (stage_only)
+    handle_wtce(sign_type, sign_variant, sign_owner);
 }
 
 void Courtroom::log_chatmessage(QString f_message, int f_char_id, QString f_showname, QString f_char, QString f_objection_mod, int f_evi_id, int f_color, LogMode f_log_mode, bool sender, QString f_palette)
@@ -3631,7 +3696,7 @@ void Courtroom::handle_ic_message()
   if (!Options::getInstance().objectionSkipQueueEnabled() && chatmessage_queue.size() > 0)
   {
     QStringList p_contents = chatmessage_queue.head();
-    int objection_mod = p_contents[OBJECTION_MOD].split("&")[0].toInt();
+    int objection_mod = p_contents.value(OBJECTION_MOD).split("&")[0].toInt();
     bool is_objection = objection_mod >= 1 && objection_mod <= 5;
     // If this is an objection, we'll need to interrupt our current message.
     if (is_objection)
@@ -4861,7 +4926,7 @@ void Courtroom::chat_tick()
     if (!Options::getInstance().objectionSkipQueueEnabled() && chatmessage_queue.size() > 0)
     {
       QStringList p_contents = chatmessage_queue.head();
-      int objection_mod = p_contents[OBJECTION_MOD].split("&")[0].toInt();
+      int objection_mod = p_contents.value(OBJECTION_MOD).split("&")[0].toInt();
       bool is_objection = objection_mod >= 1 && objection_mod <= 5;
       // If this is an objection, we'll need to interrupt our current message.
       if (is_objection)
@@ -5242,14 +5307,122 @@ void Courtroom::wtce_finished()
   if (!m_wtce_busy)
     return;
   m_wtce_busy = false;
+  m_wtce_owner = -1;
   m_wtce_timer->stop();
+  if (m_wtce_hold_all) {
+    m_wtce_hold_all = false;
+    ui_vp_effect->stop();
+  }
   if (m_wtce_resume) {
     m_wtce_resume = false;
     start_chat_ticking();
   }
+  if (m_wtce_queue_waiting) {
+    m_wtce_queue_waiting = false;
+    chatmessage_dequeue();
+  }
 }
 
-void Courtroom::handle_wtce(QString p_wtce, int variant)
+// A sign belongs to whoever used it. When someone else is on stage, it waits its turn in the
+// message queue and puts the user's character back on stage first
+void Courtroom::queue_wtce(const QString &p_wtce, int variant, int p_char_id,
+                           bool line_follows)
+{
+  const bool on_stage = !m_chatmessage[CHAR_ID].isEmpty() &&
+                        m_chatmessage[CHAR_ID].toInt() == p_char_id;
+  // The end of a testimony waits for the line on screen, then fades it out
+  if (ao_app->ulta_supported && p_wtce == "testimony1" && variant == 1) {
+    chatmessage_queue.enqueue(QStringList{"ULTA-END"});
+    if (Options::getInstance().textStayTime() <= 0 ||
+        (text_state >= 2 && !text_queue_timer->isActive()))
+      chatmessage_dequeue();
+    return;
+  }
+
+  const bool plain = !ao_app->ulta_supported || p_char_id < 0 ||
+                     p_char_id >= char_list.size() ||
+                     (chatmessage_queue.isEmpty() && on_stage);
+  if (plain) {
+    handle_wtce(p_wtce, variant, p_char_id);
+    return;
+  }
+
+  // Their line is right behind: it brings them on stage itself, the sign goes with it
+  if (line_follows) {
+    m_next_sign = QStringList{p_wtce, QString::number(variant),
+                              QString::number(p_char_id)};
+    return;
+  }
+
+  QStringList s = m_last_pose.value(p_char_id);
+  while (s.size() < MS_MAXIMUM)
+    s.append("");
+  if (!m_last_pose.contains(p_char_id)) {
+    // They have not spoken yet: their first emote, standing where their character stands
+    const QString folder = char_list.at(p_char_id).name;
+    s[DESK_MOD] = "1";
+    s[CHAR_NAME] = folder;
+    s[EMOTE] = ao_app->get_emote(folder, 1);
+    s[SIDE] = ao_app->get_char_side(folder);
+    s[CHAR_ID] = QString::number(p_char_id);
+    s[TEXT_COLOR] = "0";
+    s[FLIP] = "0";
+    s[OTHER_CHARID] = "-1";
+    s[PAIR2_CHARID] = "-1";
+    s[SELF_OFFSET] = "0";
+    s[OTHER_OFFSET] = "0";
+    s[PAIR2_OFFSET] = "0";
+    s[PAIR_ORDER_REAL] = "0";
+  }
+  auto set = [&s](int i, const QString &v) { s[i] = v; };
+  set(MESSAGE, "");
+  set(PRE_EMOTE, "-");
+  set(EMOTE_MOD, "0");
+  set(SFX_NAME, "1");
+  set(SFX_DELAY, "0");
+  set(OBJECTION_MOD, "0");
+  set(EVIDENCE_ID, "0");
+  set(REALIZATION, "0");
+  set(SCREENSHAKE, "0");
+  set(FRAME_SCREENSHAKE, "");
+  set(FRAME_REALIZATION, "");
+  set(FRAME_SFX, "");
+  set(LOOPING_SFX, "0");
+  set(ADDITIVE, "0");
+  set(EFFECTS, "");
+  set(IMMEDIATE, "0");
+  set(NARRATION, "-");
+  set(CHAR_FX, "-");
+  set(PAL_OVERRIDES, "-");
+  s.resize(MS_MAXIMUM);
+  s.append("ULTA-SIGN");
+  s.append(p_wtce);
+  s.append(QString::number(variant));
+  s.append(QString::number(p_char_id));
+  chatmessage_queue.enqueue(s);
+  const bool start_queue = Options::getInstance().textStayTime() <= 0 ||
+                           (text_state >= 2 && !text_queue_timer->isActive());
+  if (start_queue)
+    chatmessage_dequeue();
+}
+
+// A fade to black and back. The testimony label goes while the screen is dark
+void Courtroom::play_testimony_end()
+{
+  m_wtce_busy = true;
+  m_wtce_hold_all = true;
+  m_wtce_owner = -1;
+  m_wtce_queue_waiting = true;
+  do_effect("testimonyend", "", current_char, "");
+  const int ended = m_testimony_count;
+  QTimer::singleShot(1750, this, [this, ended] {
+    if (ended == m_testimony_count)
+      ui_vp_testimony->kill();
+  });
+  m_wtce_timer->start(3500);
+}
+
+void Courtroom::handle_wtce(QString p_wtce, int variant, int p_owner)
 {
   //QString sfx_file = "courtroom_sounds.ini";
   QString bg_misc = ao_app->read_design_ini("misc", ao_app->get_background_path("design.ini"));
@@ -5270,6 +5443,12 @@ void Courtroom::handle_wtce(QString p_wtce, int variant)
     }
     filename = "witnesstestimony_bubble";
     ui_vp_testimony->load_image("testimony", "", bg_misc);
+    ++m_testimony_count;
+    // Started during the end transition: that one must not remove this label
+    if (m_wtce_hold_all) {
+      m_wtce_hold_all = false;
+      ui_vp_effect->stop();
+    }
   }
   // cross examination
   else if (p_wtce == "testimony2") {
@@ -5314,6 +5493,7 @@ void Courtroom::handle_wtce(QString p_wtce, int variant)
   // Text waits until the testimony or cross examination sign is done
   if (p_wtce == "testimony2" || (p_wtce == "testimony1" && variant != 1)) {
     m_wtce_busy = true;
+    m_wtce_owner = p_owner;
     m_wtce_timer->start(wtce_max_time + 400);
   }
 }
