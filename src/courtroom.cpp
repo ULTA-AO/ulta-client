@@ -5394,7 +5394,7 @@ void Courtroom::queue_wtce(const QString &p_wtce, int variant, int p_char_id,
   set(NARRATION, "-");
   set(CHAR_FX, "-");
   set(PAL_OVERRIDES, "-");
-  s.resize(MS_MAXIMUM);
+  s = s.mid(0, MS_MAXIMUM);
   s.append("ULTA-SIGN");
   s.append(p_wtce);
   s.append(QString::number(variant));
