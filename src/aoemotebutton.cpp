@@ -3,13 +3,13 @@
 #include "options.h"
 
 // Unsharp mask: adds the difference to a 3x3 blur back to the image
-static QImage sharpen_image(const QImage &p_image, double p_amount)
+static QImage sharpen_image(const QImage &p_image)
 {
   QImage src = p_image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
   QImage out = src;
   const int w = src.width();
   const int h = src.height();
-  const double k = p_amount * 0.8;
+  const double k = 0.8;
   for (int y = 0; y < h; ++y) {
     const QRgb *row[3] = {
         reinterpret_cast<const QRgb *>(src.constScanLine(qMax(0, y - 1))),
@@ -87,10 +87,9 @@ void AOEmoteButton::set_image(QString p_image, QString p_emote_comment)
     }
     QPixmap l_icon = l_src.scaled(l_target, Qt::IgnoreAspectRatio,
                                   Qt::SmoothTransformation);
-    const int l_sharpen = Options::getInstance().emoteSharpen();
     // Only icons that are shown larger than their picture are sharpened
-    if (l_sharpen > 0 && l_enlarged && !l_icon.isNull())
-      l_icon = QPixmap::fromImage(sharpen_image(l_icon.toImage(), l_sharpen / 100.0));
+    if (l_enlarged && !l_icon.isNull())
+      l_icon = QPixmap::fromImage(sharpen_image(l_icon.toImage()));
     l_icon.setDevicePixelRatio(dpr);
     this->setIcon(l_icon);
     this->setIconSize(this->size());

@@ -12,6 +12,7 @@ aoimage.cpp
 aolayer.cpp
 aomusicplayer.cpp
 options.cpp
+ulta_settings_backup.cpp
 aoclocklabel.cpp
 aopacket.cpp
 aosfxplayer.cpp

@@ -12,7 +12,9 @@
 #include "networkmanager.h"
 #include "options.h"
 #include "ulta_lock.h"
+#include "ulta_settings_backup.h"
 #include "file_functions.h"
+#include <QDateTime>
 #include <QDebug>
 #include <QDir>
 #include <QSettings>
@@ -44,9 +46,8 @@ protected:
   }
 };
 
-// UI scale has to be known before the application object exists, so it is read
-// straight from the settings file (and a --scale N argument can reset it)
-static int early_ui_scale(int argc, char *argv[])
+// The base folder, for what runs before the application object exists
+static QString early_base_path(char *argv[])
 {
   QString exe_dir;
 #ifdef Q_OS_WIN
@@ -57,10 +58,29 @@ static int early_ui_scale(int argc, char *argv[])
   exe_dir = QFileInfo(QString::fromLocal8Bit(argv[0])).absolutePath();
 #endif
 #if defined(__APPLE__)
-  QString base = exe_dir + "/../../../base/";
+  return exe_dir + "/../../../base/";
 #else
-  const QString base = pick_base_path(exe_dir);
+  return pick_base_path(exe_dir);
 #endif
+}
+
+// Says which settings files were read, for when a player reports a reset
+static void write_settings_log(const QStringList &report)
+{
+  QDir().mkpath(get_logs_path());
+  QFile file(get_logs_path() + "settings.log");
+  const bool full = file.size() > 32 * 1024;
+  if (!file.open(full ? QIODevice::WriteOnly : QIODevice::Append))
+    return;
+  const QString time = QDateTime::currentDateTime().toString("yyyy-MM-dd hh:mm:ss");
+  for (const QString &line : report)
+    file.write((time + " " + line + "\n").toUtf8());
+}
+
+// UI scale has to be known before the application object exists, so it is read
+// straight from the settings file (and a --scale N argument can reset it)
+static int early_ui_scale(int argc, char *argv[], const QString &base)
+{
   QSettings settings(base + "ulta_config.ini", QSettings::IniFormat);
   int percent = settings.value("ui_scale", 100).toInt();
   for (int i = 1; i + 1 < argc; ++i) {
@@ -83,7 +103,12 @@ int main(int argc, char *argv[])
   qputenv("QT_FONT_DPI", "96");
 #endif
 
-  const int l_ui_scale = early_ui_scale(argc, argv);
+  // Before anything reads the settings
+  const QString l_base = early_base_path(argv);
+  const QString l_backup = UltaSettings::backup_dir();
+  const QStringList l_report = UltaSettings::restore(l_base, l_backup);
+
+  const int l_ui_scale = early_ui_scale(argc, argv, l_base);
   if (l_ui_scale != 100) {
     qputenv("QT_SCALE_FACTOR", QByteArray::number(l_ui_scale / 100.0, 'f', 2));
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
@@ -103,6 +128,7 @@ int main(int argc, char *argv[])
 #endif
   AOApplication main_app(argc, argv);
   main_app.installEventFilter(new ClickCursorFilter(&main_app));
+  write_settings_log(l_report);
 #ifdef Q_OS_MAC
   // Segoe UI is not on macOS, use the system font instead of a random fallback
   QFont::insertSubstitution("Segoe UI", ".AppleSystemUIFont");
@@ -158,5 +184,8 @@ int main(int argc, char *argv[])
   main_app.net_manager->get_server_list(std::bind(&Lobby::list_servers, main_app.w_lobby));
   main_app.net_manager->send_heartbeat();
   main_app.w_lobby->show();
-  return main_app.exec();
+  UltaSettings::save(l_base, l_backup);
+  const int l_result = main_app.exec();
+  UltaSettings::save(l_base, l_backup);
+  return l_result;
 }

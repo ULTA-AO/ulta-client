@@ -67,6 +67,7 @@ Options::Options()
   config.setIniCodec("UTF-8");
 #endif
   migrate();
+  loadLookSettings();
 
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
   favorite.setIniCodec("UTF-8");
@@ -102,6 +103,16 @@ void Options::migrate()
   }
 }
 
+void Options::loadLookSettings()
+{
+  m_theme = config.value("theme").toString();
+  m_subtheme = config.value("subtheme", "server").toString();
+  m_chatbox_in_viewport =
+      config.value("ulta_chatbox_in_viewport", true).toBool();
+}
+
+void Options::reload() { config.sync(); }
+
 QString Options::theme() const
 {
   // Without a saved theme the locked build uses its own default
@@ -109,19 +120,17 @@ QString Options::theme() const
   if (UltaLock::enabled &&
       QDir(get_ulta_builtin_path() + "themes/ULTADefault4x3").exists())
     l_default = "ULTADefault4x3";
-  return config.value("theme", l_default).toString();
+  return m_theme.isEmpty() ? l_default : m_theme;
 }
 
-void Options::setTheme(QString value) { config.setValue("theme", value); }
-
-int Options::emoteSharpen() const
+// Written only when picked here, so saving other settings leaves the theme of
+// another client alone
+void Options::setTheme(QString value)
 {
-  return qBound(0, config.value("emote_sharpen", 0).toInt(), 100);
-}
-
-void Options::setEmoteSharpen(int value)
-{
-  config.setValue("emote_sharpen", qBound(0, value, 100));
+  if (value == m_theme)
+    return;
+  m_theme = value;
+  config.setValue("theme", value);
 }
 
 bool Options::crispEmotes() const
@@ -530,11 +539,14 @@ QString Options::subTheme() const
 
 QString Options::settingsSubTheme() const
 {
-  return config.value("subtheme", "server").toString();
+  return m_subtheme;
 }
 
 void Options::setSettingsSubTheme(QString value)
 {
+  if (value == m_subtheme)
+    return;
+  m_subtheme = value;
   config.setValue("subtheme", value);
 }
 
@@ -594,11 +606,14 @@ void Options::setPlaySelectedSFXOnIdle(bool value)
 
 bool Options::chatboxInViewport() const
 {
-  return config.value("ulta_chatbox_in_viewport", true).toBool();
+  return m_chatbox_in_viewport;
 }
 
 void Options::setChatboxInViewport(bool value)
 {
+  if (value == m_chatbox_in_viewport)
+    return;
+  m_chatbox_in_viewport = value;
   config.setValue("ulta_chatbox_in_viewport", value);
 }
 
@@ -646,7 +661,11 @@ void Options::setCallwords(QStringList value)
   config.setValue("callwords", value);
 }
 
-void Options::clearConfig() { config.clear(); }
+void Options::clearConfig()
+{
+  config.clear();
+  loadLookSettings();
+}
 
 QVector<server_type> Options::favorites()
 {

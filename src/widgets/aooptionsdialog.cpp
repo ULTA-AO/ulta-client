@@ -5,6 +5,7 @@
 #include "file_functions.h"
 #include "networkmanager.h"
 #include "options.h"
+#include "ulta_settings_backup.h"
 
 #include <QCheckBox>
 #include <QHBoxLayout>
@@ -32,6 +33,8 @@ AOOptionsDialog::AOOptionsDialog(QDialog *parent, AOApplication *p_ao_app)
     : QDialog(parent)
 {
   ao_app = p_ao_app;
+  // Saving writes every entry back, so start from what is in the file now
+  Options::getInstance().reload();
   setupUI();
 }
 
@@ -232,15 +235,14 @@ void AOOptionsDialog::savePressed()
   const bool l_old_vp_chatbox = Options::getInstance().chatboxInViewport();
   const bool l_old_crisp = Options::getInstance().crispEmotes();
   const QString l_old_settings_subtheme = Options::getInstance().settingsSubTheme();
-  const int l_old_sharpen = Options::getInstance().emoteSharpen();
   const bool l_audio_changed =
       ui_audio_device_combobox->currentText() != Options::getInstance().audioOutputDevice();
   for (const OptionEntry &entry : qAsConst(optionEntries)) {
     entry.save();
   }
+  UltaSettings::save(get_base_path(), UltaSettings::backup_dir());
 
-  if (Options::getInstance().crispEmotes() != l_old_crisp ||
-      Options::getInstance().emoteSharpen() != l_old_sharpen)
+  if (Options::getInstance().crispEmotes() != l_old_crisp)
     emit emoteLookChanged();
   if (l_audio_changed) {
     // The saved device replaces any pick made from the volume menu
@@ -274,6 +276,8 @@ void AOOptionsDialog::buttonClicked(QAbstractButton *button)
       const QString l_old_subtheme = Options::getInstance().subTheme();
       const bool l_old_vp_chatbox = Options::getInstance().chatboxInViewport();
       Options::getInstance().clearConfig();
+      // The backup follows, or the old choices come back
+      UltaSettings::save(get_base_path(), UltaSettings::backup_dir());
       updateValues();
       // The theme on screen must follow the restored one, or the two get mixed
       if (l_old_theme != Options::getInstance().theme() ||
@@ -397,26 +401,6 @@ void AOOptionsDialog::setupUI()
     l_form->addRow(QString(), l_crisp);
     registerOption<QCheckBox, bool>("ui_crisp_emotes_cb", &Options::crispEmotes,
                                     &Options::setCrispEmotes);
-
-    // Experimental: sharpens the enlarged emote icons, for scales like 125%
-    auto *l_sharp_row = new QWidget(this);
-    auto *l_sharp_layout = new QHBoxLayout(l_sharp_row);
-    l_sharp_layout->setContentsMargins(0, 0, 0, 0);
-    auto *l_sharp = new QSlider(Qt::Horizontal, l_sharp_row);
-    l_sharp->setObjectName("ui_emote_sharpen_slider");
-    l_sharp->setRange(0, 100);
-    auto *l_sharp_value = new QLabel(QStringLiteral("0%"), l_sharp_row);
-    l_sharp_value->setMinimumWidth(36);
-    connect(l_sharp, &QSlider::valueChanged, l_sharp_value,
-            [l_sharp_value](int v) { l_sharp_value->setText(QString::number(v) + "%"); });
-    l_sharp_layout->addWidget(l_sharp, 1);
-    l_sharp_layout->addWidget(l_sharp_value);
-    l_sharp_row->setToolTip(tr("Experimental. Adds edge contrast to emote icons that are shown larger than "
-                               "their picture, which helps at in-between UI scales such as 125%. "
-                               "Applies when you save."));
-    l_form->addRow(tr("Emote icon sharpening (experimental)"), l_sharp_row);
-    registerOption<QSlider, int>("ui_emote_sharpen_slider", &Options::emoteSharpen,
-                                 &Options::setEmoteSharpen);
   }
 
   FROM_UI(QPushButton, theme_folder_button)

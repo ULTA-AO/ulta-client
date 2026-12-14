@@ -3,10 +3,19 @@
 #include "aoapplication.h"
 
 #include <QDebug>
+#include <QElapsedTimer>
 #include <QWidget>
+#include <atomic>
 #include <string.h>
 #include <QFuture>
 #include <QFutureWatcher>
+
+// When a song change arrived, so every client can start a stream at the same
+// moment. Left empty it starts as soon as it is loaded
+struct StreamStart {
+  QElapsedTimer since;
+  unsigned ticket = 0;
+};
 
 class AOMusicPlayer {
 public:
@@ -17,6 +26,8 @@ public:
   void set_muted(bool toggle);
   // Rebuild the audio engine on the default output and resume the music
   void reload_device();
+  // Called for each song change, a newer one cancels a stream still waiting
+  StreamStart new_request(int channel);
 
   const int m_channelmax = 4;
 
@@ -24,12 +35,17 @@ public:
 
 public slots:
   QString play(QString p_song, int channel = 0, bool loop = false,
-            int effect_flags = 0);
+            int effect_flags = 0, StreamStart start = StreamStart());
   void stop(int channel = 0);
 
 private:
   QWidget *m_parent;
   AOApplication *ao_app;
+
+  std::atomic<unsigned> m_ticket[4] = {{0}, {0}, {0}, {0}};
+  std::atomic<unsigned> m_device_generation{0};
+  std::atomic<int> m_waiting{0};
+  std::atomic<bool> m_closing{false};
 
   bool m_muted = false;
   int m_volume[4] = {0, 0, 0, 0};

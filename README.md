@@ -9,14 +9,17 @@ The Attorney Online client for the ULTA community, based on [AO2-Client](https:/
 * Narrator mode, with scene tools for fades and menu overlays.
 * Character fade in and out.
 * Flashback looks in sepia or black and white.
-* A built-in effects pack.
-* Discord Rich Presence.
+* An enhanced built-in effects pack.
 * Automatic updates on Windows and macOS.
 * A native macOS build for Apple Silicon.
 * Testimony and cross examination signs show over whoever used them, and ending a testimony fades out and back.
-* Demo playback from the lobby.
 * A new title screen.
-* Emote icon options: crisp icons and a sharpening slider.
+* Crisp, sharpened emote icons.
+* A scroll bar for emotes in the ULTA themes, in place of page arrows.
+* The ULTA themes can put the chatbox on the scene or below it ("Chatbox in Viewport" in Settings).
+* Search the IC log with Ctrl+F (Cmd+F on a Mac).
+* Your settings are backed up and restored if they go missing.
+* Streamed songs start at the same time for everyone.
 
 ### Installing
 
@@ -26,7 +29,7 @@ Download the files from the [latest release](https://github.com/ULTA-AO/ulta-cli
 
 **Mac:** put `ULTA AO.app` in the folder that holds your `base` folder, then open it. If macOS blocks it, allow it once under System Settings, Privacy & Security.
 
-ULTA AO keeps its own settings in `base/ulta_config.ini`, so it doesn't change the settings of another AO client sharing the same `base` folder. There is a UI scale option in Settings (50% to 200%, applied after a restart). If the window looks wrong after changing it, start the client with `--scale 100` to reset it. It updates itself after the first download.
+ULTA AO keeps its own settings in `base/ulta_config.ini`, so it doesn't change the settings of another AO client sharing the same `base` folder. There is a UI scale option in Settings (100% to 200% on Windows, 50% to 200% on a Mac, applied after a restart). If the window looks wrong after changing it, start the client with `--scale 100` to reset it. It updates itself after the first download.
 
 ### Building
 

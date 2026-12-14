@@ -1,10 +1,24 @@
 #include "aomusicplayer.h"
 
+#include <QThread>
 #include <QUrl>
 #include "options.h"
 
 #include "bass.h"
 #include "file_functions.h"
+
+// How long after a song change streams start. A client that loads faster waits,
+// a slower one skips ahead
+static const qint64 STREAM_START_MS = 2000;
+// A slow download stops waiting here and plays from where it got to
+static const qint64 STREAM_GIVE_UP_MS = 6000;
+
+static bool is_buffering(DWORD p_stream)
+{
+  const QWORD l_left =
+      BASS_StreamGetFilePosition(p_stream, BASS_FILEPOS_BUFFERING);
+  return l_left != static_cast<QWORD>(-1) && l_left > 0;
+}
 
 AOMusicPlayer::AOMusicPlayer(QWidget *parent, AOApplication *p_ao_app)
 {
@@ -14,13 +28,26 @@ AOMusicPlayer::AOMusicPlayer(QWidget *parent, AOApplication *p_ao_app)
 
 AOMusicPlayer::~AOMusicPlayer()
 {
+  // Let waiting streams leave before the object goes away
+  m_closing = true;
+  while (m_waiting > 0)
+    QThread::msleep(10);
+
   for (int n_stream = 0; n_stream < m_channelmax; ++n_stream) {
     BASS_ChannelStop(m_stream_list[n_stream]);
   }
 }
 
+StreamStart AOMusicPlayer::new_request(int channel)
+{
+  StreamStart l_start;
+  l_start.since.start();
+  l_start.ticket = ++m_ticket[qAbs(channel % m_channelmax)];
+  return l_start;
+}
+
 QString AOMusicPlayer::play(QString p_song, int channel, bool loop,
-                         int effect_flags)
+                         int effect_flags, StreamStart start)
 {
   channel = channel % m_channelmax;
   if (channel < 0) // wtf?
@@ -34,6 +61,7 @@ QString AOMusicPlayer::play(QString p_song, int channel, bool loop,
   }
   QString f_path = p_song;
   DWORD newstream;
+  const unsigned l_generation = m_device_generation;
   if (f_path.startsWith("http")) {
 
     if (!Options::getInstance().streamingEnabled()) {
@@ -54,6 +82,48 @@ QString AOMusicPlayer::play(QString p_song, int channel, bool loop,
   }
 
   int error_code = BASS_ErrorGetCode();
+
+  if (start.since.isValid() && f_path.startsWith("http")) {
+    ++m_waiting;
+    // Playback holds until the buffer fills, so count that wait here too
+    while ((start.since.elapsed() < STREAM_START_MS || is_buffering(newstream)) &&
+           start.since.elapsed() < STREAM_GIVE_UP_MS && !m_closing &&
+           start.ticket == m_ticket[channel] &&
+           l_generation == m_device_generation)
+      QThread::msleep(10);
+    // Sync Pos takes its position from the old song instead
+    const bool l_synced =
+        (effect_flags & SYNC_POS) &&
+        BASS_ChannelIsActive(m_stream_list[channel]) == BASS_ACTIVE_PLAYING;
+    if (newstream != 0 && !l_synced &&
+        start.since.elapsed() - STREAM_START_MS > 100) {
+      const QWORD l_length = BASS_ChannelGetLength(newstream, BASS_POS_BYTE);
+      // Only what has downloaded can be skipped, so keep going as data arrives
+      while (!m_closing && start.ticket == m_ticket[channel] &&
+             l_generation == m_device_generation) {
+        QWORD l_target = BASS_ChannelSeconds2Bytes(
+            newstream, (start.since.elapsed() - STREAM_START_MS) / 1000.0);
+        if (loop && l_length != static_cast<QWORD>(-1) && l_length > 0)
+          l_target %= l_length;
+        BASS_ChannelSetPosition(newstream, l_target,
+                                BASS_POS_BYTE | BASS_POS_DECODETO);
+        if (BASS_ChannelGetPosition(newstream, BASS_POS_BYTE) >= l_target ||
+            start.since.elapsed() > STREAM_GIVE_UP_MS)
+          break;
+        QThread::msleep(10);
+      }
+    }
+
+    const bool l_dropped = m_closing || start.ticket != m_ticket[channel];
+    --m_waiting;
+    if (l_dropped) {
+      BASS_StreamFree(newstream);
+      return "";
+    }
+    // The audio engine was rebuilt meanwhile, which freed this stream
+    if (l_generation != m_device_generation)
+      return play(p_song, channel, loop, effect_flags, start);
+  }
 
   if (Options::getInstance().audioOutputDevice() != "default")
     BASS_ChannelSetDevice(m_stream_list[channel], BASS_GetDevice());
@@ -167,6 +237,7 @@ QString AOMusicPlayer::play(QString p_song, int channel, bool loop,
 
 void AOMusicPlayer::stop(int channel)
 {
+  ++m_ticket[qAbs(channel % m_channelmax)];
   BASS_ChannelStop(m_stream_list[channel]);
   m_last_song[channel].clear();
 }
@@ -193,6 +264,7 @@ void AOMusicPlayer::reload_device()
 
   // Rebuild the engine on whatever the default output is right now. This
   // frees every stream, so forget the old handles.
+  ++m_device_generation;
   ao_app->initBASS();
   for (int n = 0; n < m_channelmax; ++n) {
     m_stream_list[n] = 0;

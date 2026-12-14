@@ -3038,7 +3038,10 @@ void Courtroom::skip_chatmessage_queue()
   while (!chatmessage_queue.isEmpty()) {
     QStringList p_contents = chatmessage_queue.dequeue();
     // A skipped testimony end still takes its label down
-    if (p_contents.value(0) == "ULTA-END")
+    if (p_contents.value(0) == "ULTA-END" ||
+        (p_contents.value(MS_MAXIMUM) == "ULTA-SIGN" &&
+         p_contents.value(MS_MAXIMUM + 1) == "testimony1" &&
+         p_contents.value(MS_MAXIMUM + 2) == "1"))
       ui_vp_testimony->kill();
     if (p_contents.value(MS_MAXIMUM) == "ULTA-SIGN" ||
         p_contents.size() < MS_MINIMUM)
@@ -3154,8 +3157,12 @@ void Courtroom::unpack_chatmessage(QStringList p_contents)
   // display the character.
   if (!handle_objection())
     handle_ic_message();
-  if (stage_only)
-    handle_wtce(sign_type, sign_variant, sign_owner);
+  if (stage_only) {
+    if (sign_type == "testimony1" && sign_variant == 1)
+      play_testimony_end();
+    else
+      handle_wtce(sign_type, sign_variant, sign_owner);
+  }
 }
 
 void Courtroom::log_chatmessage(QString f_message, int f_char_id, QString f_showname, QString f_char, QString f_objection_mod, int f_evi_id, int f_color, LogMode f_log_mode, bool sender, QString f_palette)
@@ -3960,13 +3967,47 @@ bool Courtroom::fit_showname_to_plate()
   }
   if (body_top < 4)
     return false; // no plate above the panel
-  int left = w;
-  int right = -1;
-  for (int y = 0; y < body_top; ++y) {
-    for (int x = 0; x < w; ++x) {
-      if (opaque(x, y)) {
-        left = qMin(left, x);
-        right = qMax(right, x);
+  // Measure the plate at the name's own height, so decorations elsewhere in
+  // the box do not count. Small gaps (stripes) belong to the plate
+  auto run_at = [&](int row) {
+    int l = -1;
+    int r = -1;
+    for (int x = 0; row < body_top && x < w; ++x) {
+      if (!opaque(x, row))
+        continue;
+      if (l >= 0 && x - r > w / 50 + 1) {
+        if (r - l >= 30)
+          break;
+        l = -1;
+      }
+      if (l < 0)
+        l = x;
+      r = x;
+    }
+    return (l >= 0 && r - l >= 30) ? qMakePair(l, r) : qMakePair(-1, -1);
+  };
+  const int name_y = ui_vp_showname->y();
+  const int name_h = ui_vp_showname->height();
+  const auto upper = run_at(qBound(0, name_y + name_h / 4, h - 1));
+  const auto middle = run_at(qBound(0, name_y + name_h / 2, h - 1));
+  // A slanted plate is wider in the middle. Far wider means something else in
+  // the art has joined it there
+  const int upper_w = upper.second - upper.first;
+  const bool use_middle =
+      upper.first < 0 ||
+      (middle.first >= 0 && middle.second - middle.first <= upper_w * 3 / 2);
+  int left = use_middle ? middle.first : upper.first;
+  int right = use_middle ? middle.second : upper.second;
+  if (left < 0 || right - left < 30) {
+    // Nothing solid at that height, take everything above the panel
+    left = w;
+    right = -1;
+    for (int y = 0; y < body_top; ++y) {
+      for (int x = 0; x < w; ++x) {
+        if (opaque(x, y)) {
+          left = qMin(left, x);
+          right = qMax(right, x);
+        }
       }
     }
   }
@@ -4739,15 +4780,6 @@ void Courtroom::start_chat_ticking()
   if (text_state != 0)
     return;
 
-  // The character shows right away, the text waits for the sign
-  if (m_wtce_busy) {
-    m_wtce_resume = true;
-    return;
-  }
-
-  // Display the evidence
-  display_evidence_image();
-
   // handle expanded desk mods
   switch(m_chatmessage[DESK_MOD].toInt()) {
     case DESK_EMOTE_ONLY_EX:
@@ -4768,6 +4800,15 @@ void Courtroom::start_chat_ticking()
       set_scene(false, m_chatmessage[SIDE]);
       break;
   }
+
+  // The character and their position show right away, the text waits for the sign
+  if (m_wtce_busy) {
+    m_wtce_resume = true;
+    return;
+  }
+
+  // Display the evidence
+  display_evidence_image();
 
   if (m_chatmessage[EFFECTS] != "") {
     QStringList fx_list = m_chatmessage[EFFECTS].split("|");
@@ -5289,12 +5330,13 @@ void Courtroom::handle_song(QStringList *p_contents)
     m_playing_song = is_stop ? QString() : song_key;
     update_playing_song_highlight();
   }
+  const StreamStart l_start = music_player->new_request(channel);
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
   music_player->music_watcher.setFuture(QtConcurrent::run(music_player, &AOMusicPlayer::play, f_song, channel,
-                                                          looping, effect_flags));
+                                                          looping, effect_flags, l_start));
 #else
   music_player->music_watcher.setFuture(QtConcurrent::run(&AOMusicPlayer::play, music_player, f_song, channel,
-                                                          looping, effect_flags));
+                                                          looping, effect_flags, l_start));
 #endif
 }
 
@@ -5334,8 +5376,15 @@ void Courtroom::queue_wtce(const QString &p_wtce, int variant, int p_char_id,
 {
   const bool on_stage = !m_chatmessage[CHAR_ID].isEmpty() &&
                         m_chatmessage[CHAR_ID].toInt() == p_char_id;
-  // The end of a testimony waits for the line on screen, then fades it out
-  if (ao_app->ulta_supported && p_wtce == "testimony1" && variant == 1) {
+  // The end of a testimony waits for the line on screen, then fades out over the witness
+  const bool testimony_end =
+      ao_app->ulta_supported && p_wtce == "testimony1" && variant == 1;
+  // The closing line is the witness's, so whoever typed /end gets no echo to clear the box
+  if (testimony_end && ui_ic_chat_message->text().trimmed() == "/end")
+    ui_ic_chat_message->clear();
+  if (testimony_end &&
+      (p_char_id < 0 || p_char_id >= char_list.size() ||
+       (chatmessage_queue.isEmpty() && on_stage))) {
     chatmessage_queue.enqueue(QStringList{"ULTA-END"});
     if (Options::getInstance().textStayTime() <= 0 ||
         (text_state >= 2 && !text_queue_timer->isActive()))
@@ -5343,9 +5392,10 @@ void Courtroom::queue_wtce(const QString &p_wtce, int variant, int p_char_id,
     return;
   }
 
-  const bool plain = !ao_app->ulta_supported || p_char_id < 0 ||
-                     p_char_id >= char_list.size() ||
-                     (chatmessage_queue.isEmpty() && on_stage);
+  const bool plain = !testimony_end &&
+                     (!ao_app->ulta_supported || p_char_id < 0 ||
+                      p_char_id >= char_list.size() ||
+                      (chatmessage_queue.isEmpty() && on_stage));
   if (plain) {
     handle_wtce(p_wtce, variant, p_char_id);
     return;

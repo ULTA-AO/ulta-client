@@ -28,6 +28,13 @@ private:
 
   QString m_server_subtheme;
 
+  // What this client is showing. Another client writing the same settings file
+  // must not change it under the layout
+  QString m_theme;
+  QString m_subtheme;
+  bool m_chatbox_in_viewport;
+  void loadLookSettings();
+
 public:
   Options(Options const &) = delete;
   void operator=(Options const &) = delete;
@@ -43,6 +50,9 @@ public:
    */
   void migrate();
 
+  // Reads the file again, to see what other clients have saved
+  void reload();
+
   // Reads the theme from config.ini and loads it into the currenttheme
   // variable
   QString theme() const;
@@ -55,8 +65,6 @@ public:
   // Returns the blip rate from config.ini (once per X symbols)
   // Window scale in percent (minUiScale to 200), applied at the next start
   static int minUiScale();
-  int emoteSharpen() const;
-  void setEmoteSharpen(int value);
   bool crispEmotes() const;
   void setCrispEmotes(bool value);
   int uiScale() const;
