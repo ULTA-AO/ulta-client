@@ -23,17 +23,38 @@ namespace {
 // style sheet border on the rows would hide their status colors instead.
 class UltaRowLineDelegate : public QStyledItemDelegate {
 public:
-  using QStyledItemDelegate::QStyledItemDelegate;
+  // keep_status: a selected row keeps its status color and gets a light tint and
+  // border instead of the theme's selection color
+  explicit UltaRowLineDelegate(QObject *parent = nullptr, bool keep_status = false)
+      : QStyledItemDelegate(parent), m_keep_status(keep_status)
+  {
+  }
   void paint(QPainter *painter, const QStyleOptionViewItem &option,
              const QModelIndex &index) const override
   {
-    QStyledItemDelegate::paint(painter, option, index);
+    const bool tint = m_keep_status && (option.state & QStyle::State_Selected);
+    if (tint) {
+      QStyleOptionViewItem plain = option;
+      plain.state &= ~(QStyle::State_Selected | QStyle::State_HasFocus);
+      QStyledItemDelegate::paint(painter, plain, index);
+      painter->save();
+      painter->fillRect(option.rect, QColor(255, 255, 255, 70));
+      painter->setPen(QPen(QColor(255, 255, 255, 230), 2));
+      painter->drawRect(option.rect.adjusted(1, 1, -2, -2));
+      painter->restore();
+    }
+    else {
+      QStyledItemDelegate::paint(painter, option, index);
+    }
     painter->save();
     painter->setPen(Qt::black);
     painter->drawLine(option.rect.left(), option.rect.bottom(),
                       option.rect.right(), option.rect.bottom());
     painter->restore();
   }
+
+private:
+  bool m_keep_status;
 };
 } // namespace
 
@@ -108,6 +129,10 @@ Courtroom::Courtroom(AOApplication *p_ao_app) : QMainWindow()
   ui_vp_effect = new EffectLayer(this, ao_app);
   ui_vp_effect->setAttribute(Qt::WA_TransparentForMouseEvents);
   ui_vp_effect->setObjectName("ui_vp_effect");
+  // Flashes get their own layer so they do not replace a lingering effect (dramathink etc.)
+  ui_vp_flash = new EffectLayer(this, ao_app);
+  ui_vp_flash->setAttribute(Qt::WA_TransparentForMouseEvents);
+  ui_vp_flash->setObjectName("ui_vp_flash");
 
   ui_vp_evidence_display = new AOEvidenceDisplay(ui_viewport, ao_app);
   // Narrator tool animation (menu, pointer, click), above the desk
@@ -178,6 +203,12 @@ Courtroom::Courtroom(AOApplication *p_ao_app) : QMainWindow()
     else
       ui_find_bar->openBar();
   });
+  // Ctrl+N (Cmd+N on a Mac) turns narrator mode on or off, which shows or hides the narrator panel
+  QShortcut *narrator_shortcut = new QShortcut(QKeySequence("Ctrl+N"), this);
+  connect(narrator_shortcut, &QShortcut::activated, this, [this] {
+    if (ui_ulta_narrator->isVisible())
+      ui_ulta_narrator->toggle();
+  });
   connect(ui_find_bar, &UltaFindBar::opened, this, &Courtroom::position_find_bar);
   connect(ui_find_bar, &UltaFindBar::closed, this, &Courtroom::position_find_bar);
   connect(ui_find_bar, &UltaFindBar::closed, this, [this] { ui_ic_chat_message->setFocus(); });
@@ -215,7 +246,7 @@ Courtroom::Courtroom(AOApplication *p_ao_app) : QMainWindow()
   ui_area_list->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
   ui_area_list->hide();
   ui_area_list->setObjectName("ui_area_list");
-  ui_area_list->setItemDelegate(new UltaRowLineDelegate(ui_area_list));
+  ui_area_list->setItemDelegate(new UltaRowLineDelegate(ui_area_list, true));
 
   ui_music_list = new QTreeWidget(this);
   ui_music_list->setColumnCount(2);
@@ -226,7 +257,7 @@ Courtroom::Courtroom(AOApplication *p_ao_app) : QMainWindow()
   ui_music_list->setContextMenuPolicy(Qt::CustomContextMenu);
   ui_music_list->setUniformRowHeights(true);
   ui_music_list->setObjectName("ui_music_list");
-  ui_music_list->setItemDelegate(new UltaRowLineDelegate(ui_music_list));
+  ui_music_list->setItemDelegate(new UltaRowLineDelegate(ui_music_list, true));
 
   ui_music_display = new InterfaceLayer(this, ao_app);
   ui_music_display->set_play_once(false);
@@ -544,6 +575,7 @@ Courtroom::Courtroom(AOApplication *p_ao_app) : QMainWindow()
     ui_narrator_voice->addItem(tr("Neutral"), "NarratorULTA");
     ui_narrator_voice->addItem(tr("Male"), "NarratorULTAMale");
     ui_narrator_voice->addItem(tr("Female"), "NarratorULTAFemale");
+    ui_narrator_voice->addItem(tr("No blips"), "NarratorULTASilent");
     ui_narrator_voice->setToolTip(tr("The narrator's voice (text blips)."));
     narr_layout->addWidget(new QLabel(tr("Voice:"), ui_narrator_panel), 2, 0);
     narr_layout->addWidget(ui_narrator_voice, 2, 1);
@@ -1082,6 +1114,8 @@ void Courtroom::set_widgets()
 
   ui_vp_effect->move_and_center(ui_viewport->x(), ui_viewport->y());
   ui_vp_effect->combo_resize(ui_viewport->width(), ui_viewport->height());
+  ui_vp_flash->move_and_center(ui_viewport->x(), ui_viewport->y());
+  ui_vp_flash->combo_resize(ui_viewport->width(), ui_viewport->height());
 
   ui_vp_wtce->move_and_center(ui_viewport->x(), ui_viewport->y());
   ui_vp_wtce->combo_resize(ui_viewport->width(), ui_viewport->height());
@@ -1938,6 +1972,7 @@ void Courtroom::set_background(QString p_background, bool display)
     ui_vp_sideplayer_char->stop();
     ui_vp_sideplayer2_char->stop();
     ui_vp_effect->stop();
+    ui_vp_flash->stop();
     ui_vp_message->hide();
     ui_vp_chatbox->setVisible(chatbox_always_show);
     // Show it if chatbox always shows
@@ -2817,7 +2852,12 @@ void Courtroom::on_chat_return_pressed()
     }
 
     packet_contents.append(effect + "|" + p_effect_folder + "|" + fx_sound);
-    if (!Options::getInstance().clearEffectsDropdownOnPlayEnabled() && !ao_app->get_effect_property(effect, current_char, p_effect_folder, "sticky").startsWith("true")) {
+    // An effect can name the one to pick next (the "in" part of a set leads to its hold part)
+    const QString l_next = ao_app->get_effect_property(effect, current_char, p_effect_folder, "next");
+    if (!l_next.isEmpty() && l_next != effect && effects_dropdown_find_and_set(l_next)) {
+      effect = l_next;
+    }
+    else if (!Options::getInstance().clearEffectsDropdownOnPlayEnabled() && !ao_app->get_effect_property(effect, current_char, p_effect_folder, "sticky").startsWith("true")) {
       ui_effects_dropdown->blockSignals(true);
       ui_effects_dropdown->setCurrentIndex(0);
       ui_effects_dropdown->blockSignals(false);
@@ -3386,7 +3426,9 @@ void Courtroom::display_character()
   // Stop all previously playing animations, effects etc.
   ui_vp_speedlines->hide();
   ui_vp_player_char->stop();
-  ui_vp_effect->stop();
+  if (!effect_carries_over())
+    ui_vp_effect->stop();
+  ui_vp_flash->stop();
   // Clear all looping sfx to prevent obnoxiousness
   sfx_player->loop_clear();
   // Hide the message and chatbox and handle the emotes
@@ -3689,6 +3731,20 @@ void Courtroom::handle_ic_message()
       display_pair_character2();
     }
 
+    // Effects start with the pre-animation instead of after it, except the impact style ones that
+    // belong after the pose changes
+    static const QStringList l_after_preanim = {
+        "badum", "dramapound", "objection", "lightbulb", "dramascream", "coffeesmack",
+        "deskslam", "dramaobjection", "dramaholdit", "damage2", "stab", "stab2", "smack", "snackood"};
+    const QString l_fx_name = m_chatmessage[EFFECTS].split("|").first();
+    m_effect_early = false;
+    if ((emote_mod == PREANIM || emote_mod == PREANIM_ZOOM) && !m_wtce_busy &&
+        !l_fx_name.isEmpty() && !l_fx_name.startsWith("realization") &&
+        !l_after_preanim.contains(l_fx_name)) {
+      m_effect_early = true;
+      play_message_effect();
+    }
+
     // Parse the emote_mod part of the chat message
     handle_emote_mod(emote_mod, immediate);
   }
@@ -3772,16 +3828,39 @@ void Courtroom::do_flash()
   do_effect("realization", "", f_char, f_custom_theme);
 }
 
+// A looping effect that the new message selects again keeps playing instead of restarting, so it also
+// stays up while a pre-animation plays
+bool Courtroom::effect_carries_over()
+{
+  if (m_effect_playing.isEmpty() || !ui_vp_effect->isVisible() ||
+      m_chatmessage[EFFECTS].isEmpty())
+    return false;
+  const QStringList fx_list = m_chatmessage[EFFECTS].split("|");
+  const QString folder = fx_list.size() > 2 ? fx_list[1] : QString();
+  // The "in" part stays up until the part it leads to (its "next") replaces it
+  if (fx_list.first() != m_effect_playing)
+    return ao_app->get_effect_property(m_effect_playing, m_chatmessage[CHAR_NAME], folder, "next") ==
+           fx_list.first();
+  return ao_app->get_effect_property(m_effect_playing, m_chatmessage[CHAR_NAME], folder, "loop")
+      .startsWith("true");
+}
+
 void Courtroom::do_effect(QString fx_path, QString fx_sound, QString p_char,
                           QString p_folder)
 {
   if (fx_path == "") {
     return;
   }
+  EffectLayer *fxl = (fx_path == "realization") ? ui_vp_flash : ui_vp_effect;
   QString effect = ao_app->get_effect(fx_path, p_char, p_folder);
   if (effect == "") {
     return;
   }
+
+  // A looping effect that is already up keeps running, and its sound does not repeat either
+  if (fx_path != "realization" && fx_path == m_effect_playing && ui_vp_effect->isVisible() &&
+      ao_app->get_effect_property(fx_path, p_char, p_folder, "loop").startsWith("true"))
+    return;
 
   if (fx_sound != "") {
     sfx_player->play(fx_sound);
@@ -3795,19 +3874,21 @@ void Courtroom::do_effect(QString fx_path, QString fx_sound, QString p_char,
   if (m_wtce_hold_all && fx_path != "testimonyend") {
     return;
   }
-  ui_vp_effect->transform_mode = ao_app->get_scaling(
+  fxl->transform_mode = ao_app->get_scaling(
       ao_app->get_effect_property(fx_path, p_char, p_folder, "scaling"));
-  ui_vp_effect->stretch =
+  fxl->stretch =
       ao_app->get_effect_property(fx_path, p_char, p_folder, "stretch")
           .startsWith("true");
-  ui_vp_effect->set_flipped(ao_app->get_effect_property(fx_path, p_char, p_folder, "respect_flip").startsWith("true") && m_chatmessage[FLIP].toInt() == 1);
-  ui_vp_effect->set_play_once(
+  fxl->set_flipped(ao_app->get_effect_property(fx_path, p_char, p_folder, "respect_flip").startsWith("true") && m_chatmessage[FLIP].toInt() == 1);
+  fxl->set_play_once(
       false); // The effects themselves dictate whether or not they're looping.
               // Static effects will linger.
 
   bool looping =
       ao_app->get_effect_property(fx_path, p_char, p_folder, "loop")
           .startsWith("true");
+
+  m_effect_playing = (fxl == ui_vp_effect) ? fx_path : m_effect_playing;
 
   int max_duration =
       ao_app->get_effect_property(fx_path, p_char, p_folder, "max_duration")
@@ -3820,26 +3901,26 @@ void Courtroom::do_effect(QString fx_path, QString fx_sound, QString p_char,
   // Possible values: "chat", "character", "behind"
   QString layer = ao_app->get_effect_property(fx_path, p_char, p_folder, "layer").toLower();
   if (layer == "behind"){
-    ui_vp_effect->setParent(ui_viewport);
-    ui_vp_effect->stackUnder(ui_vp_player_char);
+    fxl->setParent(ui_viewport);
+    fxl->stackUnder(ui_vp_player_char);
   }
   else if (layer == "character") {
-    ui_vp_effect->setParent(ui_viewport);
-    ui_vp_effect->stackUnder(ui_vp_desk);
+    fxl->setParent(ui_viewport);
+    fxl->stackUnder(ui_vp_desk);
   }
   else if (layer == "over") {
-    ui_vp_effect->setParent(ui_viewport);
-    ui_vp_effect->raise();
+    fxl->setParent(ui_viewport);
+    fxl->raise();
   }
   else { // if (layer == "chat") {
-    ui_vp_effect->setParent(this);
-    ui_vp_effect->stackUnder(ui_vp_objection);
+    fxl->setParent(this);
+    fxl->stackUnder(ui_vp_objection);
   }
 
   int effect_x = 0;
   int effect_y = 0;
   // The effect is not parented to viewport, meaning we're overlaying ui elements
-  if (ui_vp_effect->parentWidget() != ui_viewport) {
+  if (fxl->parentWidget() != ui_viewport) {
     //We need to add the viewport as an offset as effects are not bound to it.
     effect_x = ui_viewport->x();
     effect_y = ui_viewport->y();
@@ -3861,12 +3942,12 @@ void Courtroom::do_effect(QString fx_path, QString fx_sound, QString p_char,
     effect_x += ui_viewport->width() * self_offset / percent;
     effect_y += ui_viewport->height() * self_offset_v / percent;
   }
-  ui_vp_effect->move(effect_x, effect_y);
+  fxl->move(effect_x, effect_y);
 
-  ui_vp_effect->set_static_duration(max_duration);
-  ui_vp_effect->set_max_duration(max_duration);
-  ui_vp_effect->load_image(effect, looping);
-  ui_vp_effect->set_cull_image(cull);
+  fxl->set_static_duration(max_duration);
+  fxl->set_max_duration(max_duration);
+  fxl->load_image(effect, looping);
+  fxl->set_cull_image(cull);
 }
 
 void Courtroom::play_char_sfx(QString sfx_name)
@@ -4201,6 +4282,23 @@ void Courtroom::display_evidence_image()
     ui_vp_evidence_display->show_evidence(f_evi_id, f_image, is_left_side,
                                           sfx_player->get_volume());
   }
+}
+
+void Courtroom::play_message_effect()
+{
+  QStringList fx_list = m_chatmessage[EFFECTS].split("|");
+  QString fx = fx_list[0];
+  QString fx_sound;
+  QString fx_folder;
+
+  if (fx_list.length() > 1)
+    fx_sound = fx_list[1];
+
+  if (fx_list.length() > 2) {
+    fx_folder = fx_list[1];
+    fx_sound = fx_list[2];
+  }
+  this->do_effect(fx, fx_sound, m_chatmessage[CHAR_NAME], fx_folder);
 }
 
 void Courtroom::handle_ic_speaking()
@@ -4811,19 +4909,9 @@ void Courtroom::start_chat_ticking()
   display_evidence_image();
 
   if (m_chatmessage[EFFECTS] != "") {
-    QStringList fx_list = m_chatmessage[EFFECTS].split("|");
-    QString fx = fx_list[0];
-    QString fx_sound;
-    QString fx_folder;
-
-    if (fx_list.length() > 1)
-      fx_sound = fx_list[1];
-
-    if (fx_list.length() > 2) {
-      fx_folder = fx_list[1];
-      fx_sound = fx_list[2];
-    }
-    this->do_effect(fx, fx_sound, m_chatmessage[CHAR_NAME], fx_folder);
+    // Already started together with the pre-animation (see handle_ic_message)
+    if (!m_effect_early)
+      play_message_effect();
   }
   else if (m_chatmessage[REALIZATION] == "1") {
     this->do_flash();
@@ -5374,6 +5462,11 @@ void Courtroom::wtce_finished()
 void Courtroom::queue_wtce(const QString &p_wtce, int variant, int p_char_id,
                            bool line_follows)
 {
+  // Guilty and Not Guilty play over whoever is on screen
+  if (p_wtce == "judgeruling") {
+    handle_wtce(p_wtce, variant, p_char_id);
+    return;
+  }
   const bool on_stage = !m_chatmessage[CHAR_ID].isEmpty() &&
                         m_chatmessage[CHAR_ID].toInt() == p_char_id;
   // The end of a testimony waits for the line on screen, then fades out over the witness
@@ -6884,10 +6977,10 @@ void Courtroom::update_narrator_button()
   ui_ulta_narrator->setToolTip(
       ulta_narrator_on
           ? tr("Narrator mode is ON: your messages are shown as narration "
-               "(%1).\nClick to turn it off. Right-click for settings.")
+               "(%1).\nClick to turn it off (Ctrl+N). Right-click for settings.")
                 .arg(ulta_narrator_name)
           : tr("Narrator mode: show your messages as narration.\nClick to "
-               "turn it on. Right-click for settings."));
+               "turn it on (Ctrl+N). Right-click for settings."));
   sync_narrator_panel();
 }
 

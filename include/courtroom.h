@@ -856,6 +856,12 @@ private:
   SplashLayer *ui_vp_testimony;
   SplashLayer *ui_vp_wtce;
   EffectLayer *ui_vp_effect;
+  EffectLayer *ui_vp_flash;
+  // Name of the effect on ui_vp_effect, to keep a looping one running across messages
+  QString m_effect_playing;
+  bool effect_carries_over();
+  bool m_effect_early = false;
+  void play_message_effect();
   SplashLayer *ui_vp_objection;
 
   QTextEdit *ui_ic_chatlog;

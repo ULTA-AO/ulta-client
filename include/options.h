@@ -31,6 +31,8 @@ private:
   // What this client is showing. Another client writing the same settings file
   // must not change it under the layout
   QString m_theme;
+  // 0 = not looked up yet, 1 = the saved theme folder exists, -1 = it is gone
+  mutable int m_theme_state = 0;
   QString m_subtheme;
   bool m_chatbox_in_viewport;
   void loadLookSettings();

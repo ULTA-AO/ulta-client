@@ -106,6 +106,7 @@ void Options::migrate()
 void Options::loadLookSettings()
 {
   m_theme = config.value("theme").toString();
+  m_theme_state = 0;
   m_subtheme = config.value("subtheme", "server").toString();
   m_chatbox_in_viewport =
       config.value("ulta_chatbox_in_viewport", true).toBool();
@@ -120,16 +121,34 @@ QString Options::theme() const
   if (UltaLock::enabled &&
       QDir(get_ulta_builtin_path() + "themes/ULTADefault4x3").exists())
     l_default = "ULTADefault4x3";
-  return m_theme.isEmpty() ? l_default : m_theme;
+  if (m_theme.isEmpty())
+    return l_default;
+  // A saved theme whose folder is gone is kept in the file, but not used
+  if (m_theme_state == 0) {
+    QStringList l_bases = mountPaths();
+    l_bases.prepend(get_base_path());
+    l_bases.append(get_ulta_builtin_path());
+    m_theme_state = -1;
+    for (const QString &i_base : qAsConst(l_bases)) {
+      if (QDir(i_base + "themes/" + m_theme).exists()) {
+        m_theme_state = 1;
+        break;
+      }
+    }
+  }
+  return m_theme_state > 0 ? m_theme : l_default;
 }
 
 // Written only when picked here, so saving other settings leaves the theme of
 // another client alone
 void Options::setTheme(QString value)
 {
-  if (value == m_theme)
+  // The theme in use is what Settings shows, so saving it again changes nothing
+  const QString l_in_use = theme();
+  if (value == m_theme || (m_theme_state < 0 && value == l_in_use))
     return;
   m_theme = value;
+  m_theme_state = 0;
   config.setValue("theme", value);
 }
 

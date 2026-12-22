@@ -18,7 +18,7 @@ public:
                      QWidget *parent = nullptr);
 
   int scene() const;
-  QString folder() const;  // NarratorULTA / NarratorULTAMale / NarratorULTAFemale
+  QString folder() const;  // NarratorULTA / ...Male / ...Female / ...Silent
   QString name() const;    // sanitized, never empty
 
   // Strip characters the protocol can't carry, limit the length

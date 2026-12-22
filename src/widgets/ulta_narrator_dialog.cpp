@@ -46,6 +46,7 @@ UltaNarratorDialog::UltaNarratorDialog(int scene, const QString &folder,
   m_voice->addItem(tr("Neutral"), "NarratorULTA");
   m_voice->addItem(tr("Male"), "NarratorULTAMale");
   m_voice->addItem(tr("Female"), "NarratorULTAFemale");
+  m_voice->addItem(tr("No blips"), "NarratorULTASilent");
   int voice_index = m_voice->findData(folder);
   m_voice->setCurrentIndex(voice_index >= 0 ? voice_index : 0);
   m_voice->setToolTip(tr("The narrator's voice (text blips)."));

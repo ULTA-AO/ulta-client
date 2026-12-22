@@ -367,11 +367,11 @@ QString AOApplication::get_real_path(const VPath &vpath,
     }
   }
 
-  // The Male/Female narrator folders only ship char.ini and the icon, the rest is shared with
+  // The Male/Female/Silent narrator folders only ship char.ini and the icon, the rest is shared with
   // NarratorULTA (a full copy in the player's base wins)
   {
     const QString v = vpath.toQString();
-    const QStringList narrator_aliases{"NarratorULTAMale", "NarratorULTAFemale"};
+    const QStringList narrator_aliases{"NarratorULTAMale", "NarratorULTAFemale", "NarratorULTASilent"};
     for (const QString &alias : narrator_aliases) {
       const QString prefix = "characters/" + alias + "/";
       if (v.startsWith(prefix, Qt::CaseInsensitive)) {
